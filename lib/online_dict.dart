@@ -2,51 +2,366 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// 在线词典补充（free Dictionary API，无需 Key，联网时可用）
-class OnlineSupplement {
-  final List<String> examples;
-  final List<String> synonyms;
-  const OnlineSupplement({this.examples = const [], this.synonyms = const []});
+/// 在线查询结果状态（用于区分「未收录 / 限流 / 断网」）
+enum OnlineDictStatus {
+  ok, // 有数据
+  notFound, // 词典未收录该词
+  rateLimited, // 请求过于频繁，被限流
+  networkError, // 网络不通 / 超时
+  error, // 其他错误
 }
 
-class OnlineDict {
-  /// 拉取英文例句与同义词；离线/超时抛异常由调用方提示
-  static Future<OnlineSupplement> fetch(String word) async {
-    final uri = Uri.parse('https://api.dictionaryapi.dev/api/v2/entries/en/${Uri.encodeComponent(word)}');
-    final resp = await http.get(uri).timeout(const Duration(seconds: 10));
-    if (resp.statusCode != 200) {
-      throw Exception('在线词典未收录或网络不可用');
+/// 在线词典结果
+class OnlineDictResult {
+  final OnlineDictStatus status;
+  final List<OnlineExample> examples;
+  final List<String> synonyms;
+  final List<String> chineseMeanings; // 中文释义（部分源提供）
+  final String? usPhonetic;
+  final String? ukPhonetic;
+  final String sourceName; // 数据来源名，用于界面显示
+  final String? message;
+
+  const OnlineDictResult({
+    this.status = OnlineDictStatus.ok,
+    this.examples = const [],
+    this.synonyms = const [],
+    this.chineseMeanings = const [],
+    this.usPhonetic,
+    this.ukPhonetic,
+    this.sourceName = '',
+    this.message,
+  });
+
+  bool get hasData =>
+      examples.isNotEmpty || synonyms.isNotEmpty || chineseMeanings.isNotEmpty;
+
+  /// 用户可读的错误提示
+  String get userMessage {
+    switch (status) {
+      case OnlineDictStatus.ok:
+        return '在线词典暂无例句，可看下方离线释义';
+      case OnlineDictStatus.notFound:
+        return '在线词典未收录这个词，可看下方离线释义';
+      case OnlineDictStatus.rateLimited:
+        return '在线词典请求过于频繁（每小时限 450 次），稍后再试；离线释义不受影响';
+      case OnlineDictStatus.networkError:
+        return '网络不通，在线例句用不了；离线释义照常可用';
+      case OnlineDictStatus.error:
+        return message ?? '在线词典出错了，离线释义照常可用';
     }
-    final data = jsonDecode(resp.body);
-    final examples = <String>[];
-    final synonyms = <String>[];
-    if (data is List) {
-      for (final entry in data) {
-        if (entry is! Map) continue;
-        final meanings = entry['meanings'];
-        if (meanings is! List) continue;
-        for (final m in meanings) {
-          if (m is! Map) continue;
-          final syns = m['synonyms'];
-          if (syns is List) {
-            for (final s in syns) {
-              final t = '$s'.trim();
-              if (t.isNotEmpty && !synonyms.contains(t) && synonyms.length < 12) synonyms.add(t);
+  }
+}
+
+/// 一条例句（可含中文翻译）
+class OnlineExample {
+  final String en;
+  final String? zh;
+  final String? source; // 词典来源，如《牛津词典》
+  const OnlineExample(this.en, [this.zh, this.source]);
+}
+
+/// 在线词典服务：两个数据源自动接力
+///
+/// 1. 有道词典（dict.youdao.com）——国内访问快、不限流、例句带中文翻译与词典来源标注
+/// 2. Free Dictionary API（dictionaryapi.dev）——维基词典语料，免 Key，作为补充
+class OnlineDictService {
+  /// 查询在线例句：先有道后 free-dictionary，任一有数据即返回
+  static Future<OnlineDictResult> fetch(String word) async {
+    final w = word.trim().toLowerCase();
+    if (w.isEmpty) {
+      return const OnlineDictResult(status: OnlineDictStatus.notFound);
+    }
+
+    // 第一源：有道（国内快、例句带中文翻译）
+    OnlineDictResult? primary;
+    try {
+      primary = await _fetchYoudao(w);
+    } catch (_) {
+      primary = null;
+    }
+
+    if (primary != null && primary.hasData) return primary;
+
+    // 第二源：free-dictionary
+    OnlineDictResult? secondary;
+    try {
+      secondary = await _fetchFreeDict(w);
+    } catch (_) {
+      secondary = null;
+    }
+
+    if (secondary != null && secondary.hasData) {
+      // 合并有道的中文释义（如果有）
+      if (primary != null && primary.chineseMeanings.isNotEmpty) {
+        return OnlineDictResult(
+          status: secondary.status,
+          examples: secondary.examples,
+          synonyms: secondary.synonyms,
+          chineseMeanings: primary.chineseMeanings,
+          usPhonetic: secondary.usPhonetic ?? primary.usPhonetic,
+          ukPhonetic: secondary.ukPhonetic ?? primary.ukPhonetic,
+          sourceName: '${secondary.sourceName} + ${primary.sourceName}',
+        );
+      }
+      return secondary;
+    }
+
+    // 两个源都没数据：优先返回更具体的错误
+    if (primary != null &&
+        primary.status != OnlineDictStatus.ok &&
+        primary.status != OnlineDictStatus.notFound) {
+      return primary;
+    }
+    if (secondary != null &&
+        secondary.status != OnlineDictStatus.ok &&
+        secondary.status != OnlineDictStatus.notFound) {
+      return secondary;
+    }
+    if (primary != null) return primary;
+    if (secondary != null) return secondary;
+    return const OnlineDictResult(
+      status: OnlineDictStatus.networkError,
+      message: '两个在线词典源都没响应',
+    );
+  }
+
+  // ---------------- 有道词典 ----------------
+
+  static Future<OnlineDictResult> _fetchYoudao(String word) async {
+    final uri = Uri.parse('https://dict.youdao.com/jsonapi'
+        '?q=${Uri.encodeComponent(word)}'
+        '&client=pc&key=EverEdit-Web&doctype=json&vendor=app&appVer=1.0.0');
+    final resp = await http.get(uri, headers: {
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
+    }).timeout(const Duration(seconds: 12));
+
+    if (resp.statusCode == 429) {
+      return const OnlineDictResult(status: OnlineDictStatus.rateLimited, sourceName: '有道词典');
+    }
+    if (resp.statusCode != 200) {
+      return OnlineDictResult(
+        status: OnlineDictStatus.error,
+        sourceName: '有道词典',
+        message: '有道词典返回 ${resp.statusCode}',
+      );
+    }
+
+    final data = jsonDecode(utf8.decode(resp.bodyBytes, allowMalformed: true));
+    return parseYoudao(data, word);
+  }
+
+  /// 解析有道返回体（抽出来便于单元测试）
+  static OnlineDictResult parseYoudao(dynamic data, String word) {
+    if (data is! Map) {
+      return const OnlineDictResult(status: OnlineDictStatus.notFound, sourceName: '有道词典');
+    }
+    final map = data.cast<String, dynamic>();
+
+    // 有道用 "null" 表示未收录；input 与请求词不一致说明查的不是这个词
+    final input = (map['input'] ?? '').toString().trim().toLowerCase();
+    if (input.isEmpty || input == 'null' || input != word) {
+      return const OnlineDictResult(status: OnlineDictStatus.notFound, sourceName: '有道词典');
+    }
+
+    // 例句：普通例句 + 权威词典例句
+    final examples = <OnlineExample>[];
+    void collect(dynamic holder) {
+      if (holder is! Map) return;
+      final pairs = holder['sentence-pair'];
+      if (pairs is! List) return;
+      for (final p in pairs) {
+        if (p is! Map) continue;
+        final pm = p.cast<String, dynamic>();
+        final en = (pm['sentence'] ?? '').toString().trim();
+        if (en.isEmpty) continue;
+        final zh = (pm['sentence-translation'] ?? '').toString().trim();
+        final src = (pm['source'] ?? '').toString().trim();
+        examples.add(OnlineExample(en, zh.isEmpty ? null : zh, src.isEmpty ? null : src));
+        if (examples.length >= 8) return;
+      }
+    }
+
+    collect(map['blng_sents_part']);
+    if (examples.length < 8) collect(map['auth_sents_part']);
+
+    // 中文释义
+    final meanings = <String>[];
+    final ec = map['ec'];
+    if (ec is Map) {
+      final ws = ec['word'];
+      if (ws is List && ws.isNotEmpty && ws.first is Map) {
+        final trs = (ws.first as Map)['trs'];
+        if (trs is List) {
+          for (final t in trs) {
+            if (t is! Map) continue;
+            final tr = t['tr'];
+            if (tr is! List) continue;
+            for (final x in tr) {
+              if (x is! Map) continue;
+              final l = x['l'];
+              if (l is! Map) continue;
+              final items = l['i'];
+              if (items is List) {
+                for (final it in items) {
+                  final s = '$it'.trim();
+                  if (s.isNotEmpty && !meanings.contains(s)) meanings.add(s);
+                  if (meanings.length >= 6) break;
+                }
+              }
             }
+            if (meanings.length >= 6) break;
           }
-          final defs = m['definitions'];
-          if (defs is! List) continue;
-          for (final d in defs) {
-            if (d is! Map) continue;
-            final ex = d['example'];
-            if (ex is String && ex.trim().isNotEmpty) {
-              final t = ex.trim();
-              if (!examples.contains(t) && examples.length < 6) examples.add(t);
+        }
+      }
+    }
+
+    // 音标
+    String? us, uk;
+    if (ec is Map && ec['word'] is List && (ec['word'] as List).isNotEmpty) {
+      final w0 = (ec['word'] as List).first;
+      if (w0 is Map) {
+        final u = (w0['usphone'] ?? '').toString();
+        final k = (w0['ukphone'] ?? '').toString();
+        if (u.isNotEmpty && u != 'null') us = u;
+        if (k.isNotEmpty && k != 'null') uk = k;
+      }
+    }
+
+    // 同义词
+    final syns = <String>[];
+    final syno = map['syno'];
+    if (syno is Map) {
+      final ws = syno['words'];
+      if (ws is List) {
+        for (final w1 in ws) {
+          if (w1 is! Map) continue;
+          final wm = w1.cast<String, dynamic>();
+          final pos = (wm['pos'] ?? '').toString().trim();
+          final trs = wm['trs'];
+          if (trs is List) {
+            for (final t in trs) {
+              if (t is! Map) continue;
+              final tm = t.cast<String, dynamic>();
+              final tr = tm['tr'];
+              if (tr is List) {
+                for (final x in tr) {
+                  if (x is! Map) continue;
+                  final l = x['l'];
+                  if (l is! Map) continue;
+                  final items = l['i'];
+                  if (items is List) {
+                    for (final it in items) {
+                      final s = '$it'.trim();
+                      final label = pos.isEmpty ? s : '$pos. $s';
+                      if (s.isNotEmpty && !syns.contains(label)) syns.add(label);
+                      if (syns.length >= 8) break;
+                    }
+                  }
+                }
+              }
             }
           }
         }
       }
     }
-    return OnlineSupplement(examples: examples, synonyms: synonyms);
+
+    if (examples.isEmpty && meanings.isEmpty && syns.isEmpty) {
+      return const OnlineDictResult(status: OnlineDictStatus.notFound, sourceName: '有道词典');
+    }
+
+    return OnlineDictResult(
+      status: OnlineDictStatus.ok,
+      examples: examples,
+      synonyms: syns,
+      chineseMeanings: meanings,
+      usPhonetic: us,
+      ukPhonetic: uk,
+      sourceName: '有道词典',
+    );
+  }
+
+  // ---------------- Free Dictionary API ----------------
+
+  static Future<OnlineDictResult> _fetchFreeDict(String word) async {
+    final uri = Uri.parse(
+        'https://api.dictionaryapi.dev/api/v2/entries/en/${Uri.encodeComponent(word)}');
+    final resp = await http.get(uri).timeout(const Duration(seconds: 10));
+
+    if (resp.statusCode == 429) {
+      return const OnlineDictResult(
+          status: OnlineDictStatus.rateLimited, sourceName: 'Free Dictionary');
+    }
+    if (resp.statusCode == 404) {
+      return const OnlineDictResult(
+          status: OnlineDictStatus.notFound, sourceName: 'Free Dictionary');
+    }
+    if (resp.statusCode != 200) {
+      return OnlineDictResult(
+        status: OnlineDictStatus.error,
+        sourceName: 'Free Dictionary',
+        message: 'Free Dictionary 返回 ${resp.statusCode}',
+      );
+    }
+
+    final data = jsonDecode(utf8.decode(resp.bodyBytes));
+    return parseFreeDict(data);
+  }
+
+  /// 解析 free-dictionary 返回体（抽出来便于单元测试）
+  static OnlineDictResult parseFreeDict(dynamic data) {
+    if (data is! List) {
+      return const OnlineDictResult(
+          status: OnlineDictStatus.notFound, sourceName: 'Free Dictionary');
+    }
+
+    final examples = <OnlineExample>[];
+    final syns = <String>[];
+    String? phonetic;
+    for (final entry in data) {
+      if (entry is! Map) continue;
+      final em = entry.cast<String, dynamic>();
+      final ph = (em['phonetic'] ?? '').toString();
+      if (ph.isNotEmpty) phonetic ??= ph;
+      final meanings = em['meanings'];
+      if (meanings is! List) continue;
+      for (final m in meanings) {
+        if (m is! Map) continue;
+        final mm = m.cast<String, dynamic>();
+        final synsRaw = mm['synonyms'];
+        if (synsRaw is List) {
+          for (final s in synsRaw) {
+            final t = '$s'.trim();
+            if (t.isNotEmpty && !syns.contains(t) && syns.length < 10) syns.add(t);
+          }
+        }
+        final defs = mm['definitions'];
+        if (defs is! List) continue;
+        for (final d in defs) {
+          if (d is! Map) continue;
+          final dm = d.cast<String, dynamic>();
+          final ex = dm['example'];
+          if (ex is String && ex.trim().isNotEmpty) {
+            final t = ex.trim();
+            if (!examples.any((e) => e.en == t)) examples.add(OnlineExample(t));
+            if (examples.length >= 6) break;
+          }
+        }
+      }
+    }
+
+    if (examples.isEmpty && syns.isEmpty) {
+      return const OnlineDictResult(
+          status: OnlineDictStatus.notFound, sourceName: 'Free Dictionary');
+    }
+
+    return OnlineDictResult(
+      status: OnlineDictStatus.ok,
+      examples: examples,
+      synonyms: syns,
+      usPhonetic: phonetic,
+      sourceName: 'Free Dictionary（维基词典）',
+    );
   }
 }

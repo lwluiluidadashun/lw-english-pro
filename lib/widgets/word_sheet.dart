@@ -41,8 +41,7 @@ class _WordSheetState extends State<_WordSheet> {
   String? _aiText;
   String? _aiError;
   bool _onlineLoading = false;
-  OnlineSupplement? _online;
-  String? _onlineError;
+  OnlineDictResult? _online;
   bool _saved = false;
 
   @override
@@ -113,13 +112,17 @@ class _WordSheetState extends State<_WordSheet> {
   Future<void> _loadOnline() async {
     setState(() {
       _onlineLoading = true;
-      _onlineError = null;
     });
     try {
-      final r = await OnlineDict.fetch(widget.word.toLowerCase());
+      final r = await OnlineDictService.fetch(widget.word.toLowerCase());
       if (mounted) setState(() => _online = r);
     } catch (e) {
-      if (mounted) setState(() => _onlineError = e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) {
+        setState(() => _online = OnlineDictResult(
+          status: OnlineDictStatus.networkError,
+          message: e.toString().replaceFirst('Exception: ', ''),
+        ));
+      }
     } finally {
       if (mounted) setState(() => _onlineLoading = false);
     }
@@ -362,7 +365,7 @@ class _WordSheetState extends State<_WordSheet> {
                   Text(_aiError!, style: dt.bodySmall?.copyWith(color: cs.error)),
                 ],
                 const SizedBox(height: 10),
-                // 在线例句（免费词典，联网时可用）
+                // 在线例句（免费词典，联网时可用；自动在有道/维基两个源间接力）
                 Row(
                   children: [
                     TextButton.icon(
@@ -372,29 +375,60 @@ class _WordSheetState extends State<_WordSheet> {
                           : const Icon(Icons.travel_explore, size: 18),
                       label: Text(_online == null ? '在线例句（联网补充）' : '重新获取在线例句'),
                     ),
+                    if (_online != null && _online!.sourceName.isNotEmpty)
+                      Text('来源：${_online!.sourceName}',
+                          style: dt.bodySmall?.copyWith(color: cs.outline)),
                   ],
                 ),
+                if (_online != null && _online!.chineseMeanings.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text('在线中文释义', style: dt.bodySmall?.copyWith(color: cs.primary, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 2),
+                  for (final m in _online!.chineseMeanings)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text('· $m', style: dt.bodyMedium),
+                    ),
+                ],
                 if (_online != null) ...[
                   if (_online!.examples.isEmpty)
-                    Text('在线词典暂无例句', style: dt.bodySmall?.copyWith(color: cs.outline))
+                    Text(_online!.userMessage,
+                        style: dt.bodySmall?.copyWith(color: cs.outline, height: 1.4))
                   else
                     for (final s in _online!.examples)
                       InkWell(
-                        onTap: () => TtsService.speak(s),
+                        onTap: () => TtsService.speak(s.en),
                         child: Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.only(bottom: 5),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Icon(Icons.volume_up_outlined, size: 15, color: cs.primary),
                               const SizedBox(width: 5),
-                              Expanded(child: Text(s, style: dt.bodyMedium?.copyWith(height: 1.4))),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(s.en, style: dt.bodyMedium?.copyWith(height: 1.4)),
+                                    if (s.zh != null && s.zh!.isNotEmpty)
+                                      Text(s.zh!,
+                                          style: dt.bodySmall
+                                              ?.copyWith(color: cs.onSurfaceVariant, height: 1.35)),
+                                    if (s.source != null && s.source!.isNotEmpty)
+                                      Text(s.source!,
+                                          style: dt.bodySmall
+                                              ?.copyWith(color: cs.outline, fontSize: 10)),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
                       ),
                   if (_online!.synonyms.isNotEmpty) ...[
                     const SizedBox(height: 6),
+                    Text('同义词', style: dt.bodySmall?.copyWith(color: cs.primary, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
@@ -404,8 +438,6 @@ class _WordSheetState extends State<_WordSheet> {
                     ),
                   ],
                 ],
-                if (_onlineError != null)
-                  Text(_onlineError!, style: dt.bodySmall?.copyWith(color: cs.outline)),
                 const SizedBox(height: 6),
                 // 换其他词典查（免费源 + 付费源）
                 TextButton.icon(
