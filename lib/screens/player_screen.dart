@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
@@ -9,7 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:video_player/video_player.dart';
 
-import '../ai.dart';
+import '../analysis.dart';
 import '../db.dart';
 import '../models.dart';
 import '../srt.dart';
@@ -44,6 +46,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _curSec = -1;
   int _pendingSec = 0;
 
+  // 缩放与全屏
+  final TransformationController _transform = TransformationController();
+  double _scale = 1.0;
+  bool _fullscreen = false;
+
+  // 字幕偏移（毫秒）：正=字幕提前，负=字幕延后
+  int _subOffsetMs = 0;
+  bool _showOffsetBar = false;
+
   bool _recording = false;
   String? _recPath;
 
@@ -52,6 +63,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _subOffsetMs = widget.item.subOffsetMs;
     _init();
   }
 
@@ -70,6 +82,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (sp != null && sp.isNotEmpty && File(sp).existsSync()) {
       final text = await File(sp).readAsString();
       _subs = parseSubtitles(text);
+      _recalcLineHeight();
     }
   }
 
@@ -153,23 +166,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     _maybeCountTime(playing);
 
-    // 循环单句
-    if (_loop && _subs.isNotEmpty && pos > _subs[_cur].end && pos < _subs[_cur].end + const Duration(seconds: 3)) {
-      _seek(_subs[_cur].start);
-      return;
-    }
-
+    // 字幕定位：应用偏移后二分查找（精确，不会错位跳行）
     int cur = _cur;
     if (_subs.isNotEmpty) {
-      for (var i = 0; i < _subs.length; i++) {
-        if (pos >= _subs[i].start && pos <= _subs[i].end + const Duration(milliseconds: 200)) {
-          cur = i;
-          break;
-        }
-        if (pos > _subs[i].end && i == _subs.length - 1) cur = i;
-        if (i < _subs.length - 1 && pos > _subs[i].end && pos < _subs[i + 1].start) cur = i;
+      final shifted = pos + Duration(milliseconds: -_subOffsetMs);
+      cur = _findSubIndex(shifted);
+    }
+
+    // 循环单句：到句尾且未超出下一句起点太多，回到本句开头
+    if (_loop && _subs.isNotEmpty) {
+      final line = _subs[cur];
+      final shifted = pos + Duration(milliseconds: -_subOffsetMs);
+      if (shifted > line.end && shifted < line.end + const Duration(seconds: 3)) {
+        _seek(line.start + Duration(milliseconds: _subOffsetMs));
+        return;
       }
     }
+
     final curChanged = cur != _cur;
     if (curChanged) {
       _cur = cur;
@@ -179,9 +192,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _playing = playing;
       _pos = pos;
       setState(() {});
-    } else if (pos.inSeconds != _curSec) {
-      _curSec = pos.inSeconds;
+    } else if (pos.inMilliseconds ~/ 200 != _curSec) {
+      _curSec = pos.inMilliseconds ~/ 200;
       setState(() => _pos = pos);
+    }
+  }
+
+  /// 找当前字幕行：二分定位最后一个 start <= t 的行；若 t 超出该行 end 则保持该行
+  int _findSubIndex(Duration t) {
+    final subs = _subs;
+    var lo = 0, hi = subs.length - 1, ans = 0;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      if (subs[mid].start <= t) {
+        ans = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return ans;
+  }
+
+  /// 调整字幕偏移并持久化
+  Future<void> _adjustOffset(int deltaMs) async {
+    final next = (_subOffsetMs + deltaMs).clamp(-60000, 60000);
+    setState(() => _subOffsetMs = next);
+    if (widget.item.id != null) {
+      await AppDb.instance.updateMaterialOffset(widget.item.id!, next);
+    }
+  }
+
+  /// 依据当前播放位置自动对齐：以当前句字幕起点为基准
+  Future<void> _autoAlign() async {
+    if (_subs.isEmpty) return;
+    final line = _subs[_cur];
+    final delta = (_pos - line.start).inMilliseconds;
+    await _adjustOffset(delta);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已对齐：字幕偏移 ${(_subOffsetMs / 1000).toStringAsFixed(2)} 秒')),
+      );
     }
   }
 
@@ -197,8 +248,39 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _scrollToCurrent() {
     if (!_scroll.hasClients) return;
-    final target = (_cur * 74.0 - 120).clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
-    _scroll.animateTo(target, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    // 用字幕实际行高定位，不再硬编码估算，避免滚动跳动
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final target = _cur * _lineHeightEstimate;
+      if (target < _scroll.position.pixels - 40 ||
+          target > _scroll.position.pixels + _scroll.position.viewportDimension - 40) {
+        _scroll.animateTo(
+          (target - _scroll.position.viewportDimension * 0.35)
+              .clamp(0.0, _scroll.position.maxScrollExtent)
+              .toDouble(),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  /// 行高估算：按字幕条数动态更新（导入/换字幕后重算）
+  double _lineHeightEstimate = 74.0;
+
+  void _recalcLineHeight() {
+    if (_subs.isEmpty) {
+      _lineHeightEstimate = 74.0;
+      return;
+    }
+    // 取前 30 条的中位高度估算
+    final sample = _subs.take(30).toList();
+    var total = 0.0;
+    for (final s in sample) {
+      final lines = (s.text.length / 34).ceil().clamp(1, 6);
+      total += 22 + lines * 25.0 + 16;
+    }
+    _lineHeightEstimate = (total / sample.length).clamp(48.0, 200.0);
   }
 
   Future<void> _changeSpeed() async {
@@ -266,6 +348,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _subs = parseSubtitles(text);
         _cur = 0;
       });
+      _recalcLineHeight();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('字幕已导入：${_subs.length} 句')));
     }
   }
@@ -273,12 +356,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _explainCurrent() async {
     if (_subs.isEmpty) return;
     final line = _subs[_cur];
+    final saved = await AppDb.instance.getAnalysis(widget.item.id!, _cur);
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _ExplainSheet(
         sentence: line.text,
+        lineIndex: _cur,
+        materialId: widget.item.id!,
+        savedPayload: saved,
         onTranslated: (t) {
           if (mounted) setState(() => _subs[_cur].translation = t);
         },
@@ -290,6 +377,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void dispose() {
     _timer?.cancel();
     TtsService.stop();
+    if (_fullscreen) {
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    }
     if (widget.item.id != null) {
       AppDb.instance.updateMaterialPos(widget.item.id!, _pos.inMilliseconds);
     }
@@ -298,6 +388,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _audio?.dispose();
     _recPlayer?.dispose();
     _recorder?.dispose();
+    _transform.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -326,20 +417,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     color: Colors.black,
                     width: double.infinity,
                     child: _video != null && _video!.value.isInitialized
-                        ? AspectRatio(
-                            aspectRatio: _video!.value.aspectRatio == 0 ? 16 / 9 : _video!.value.aspectRatio,
-                            child: GestureDetector(
-                              onTap: _togglePlay,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  VideoPlayer(_video!),
-                                  if (!_playing)
-                                    const Icon(Icons.play_circle_fill, size: 56, color: Colors.white70),
-                                ],
-                              ),
-                            ),
-                          )
+                        ? _buildVideoStage()
                         : const SizedBox(height: 200, child: Center(child: CircularProgressIndicator(color: Colors.white))),
                   ),
                 // 字幕区
@@ -367,6 +445,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 16)),
                             ),
                 ),
+                // 字幕对齐校准面板
+                if (_showOffsetBar)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                    child: _buildOffsetPanel(cs),
+                  ),
                 // 控制区
                 Container(
                   decoration: BoxDecoration(
@@ -453,6 +537,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 const SizedBox(width: 6),
                               ],
                               const Spacer(),
+                              ActionChip(
+                                avatar: Icon(
+                                  _subOffsetMs == 0 ? Icons.tune : Icons.tune,
+                                  size: 18,
+                                  color: _subOffsetMs == 0 ? null : cs.primary,
+                                ),
+                                label: Text(_subOffsetMs == 0 ? '对齐校准' : '偏移${(_subOffsetMs / 1000).toStringAsFixed(1)}s'),
+                                onPressed: () => setState(() => _showOffsetBar = !_showOffsetBar),
+                              ),
+                              const SizedBox(width: 6),
                               FilterChip(
                                 avatar: Icon(_showSubs ? Icons.visibility_off_outlined : Icons.visibility, size: 18),
                                 label: Text(_showSubs ? '盲听' : '显示字幕'),
@@ -476,6 +570,267 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
     );
   }
+
+  /// 视频舞台：双指缩放 / 点按播放暂停 / 全屏 / 画面上叠加时间与当前字幕
+  Widget _buildVideoStage() {
+    final ar = _video!.value.aspectRatio == 0 ? 16 / 9 : _video!.value.aspectRatio;
+    final line = _subs.isNotEmpty ? _subs[_cur] : null;
+
+    final stage = InteractiveViewer(
+      transformationController: _transform,
+      minScale: 1.0,
+      maxScale: 4.0,
+      onInteractionUpdate: (d) {
+        final s = _transform.value.getMaxScaleOnAxis();
+        if ((s - _scale).abs() > 0.01) setState(() => _scale = s);
+      },
+      child: AspectRatio(
+        aspectRatio: ar,
+        child: GestureDetector(
+          onTap: _togglePlay,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              VideoPlayer(_video!),
+              // 画面底部渐变 + 时间
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(10, 22, 10, 6),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)],
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // 当前字幕浮层（像可可英语那样显示在画面上）
+                      if (line != null && _showSubs)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            line.text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              height: 1.35,
+                              fontWeight: FontWeight.w600,
+                              shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+                            ),
+                          ),
+                        ),
+                      Row(
+                        children: [
+                          Text(
+                            '${_fmt(_pos)} / ${_fmt(_dur)}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const Spacer(),
+                          if (_scale > 1.02)
+                            Text('${(_scale * 100).toStringAsFixed(0)}%',
+                                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // 播放/暂停大按钮
+              if (!_playing)
+                const Center(
+                  child: Icon(Icons.play_circle_fill, size: 60, color: Colors.white70),
+                ),
+              // 右上角：全屏
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Material(
+                  color: Colors.black38,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: _toggleFullscreen,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        _fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // 左上角：重置缩放（放大后出现）
+              if (_scale > 1.02)
+                Positioned(
+                  top: 4,
+                  left: 4,
+                  child: Material(
+                    color: Colors.black38,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () {
+                        _transform.value = Matrix4.identity();
+                        setState(() => _scale = 1.0);
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.all(6),
+                        child: Icon(Icons.zoom_out_map, color: Colors.white, size: 20),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!_fullscreen) return stage;
+
+    // 全屏：横向铺满 + 顶部信息栏
+    return ColoredBox(
+      color: Colors.black,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  onPressed: _toggleFullscreen,
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                ),
+                Expanded(
+                  child: Text(
+                    widget.item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                  ),
+                ),
+                Text(
+                  '${_fmt(_pos)} / ${_fmt(_dur)}',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
+            Expanded(
+              child: Center(
+                child: InteractiveViewer(
+                  transformationController: _transform,
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: AspectRatio(aspectRatio: ar, child: VideoPlayer(_video!)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleFullscreen() async {
+    setState(() => _fullscreen = !_fullscreen);
+    await SystemChrome.setPreferredOrientations(
+      _fullscreen
+          ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+          : [DeviceOrientation.portraitUp],
+    );
+  }
+
+  /// 字幕对齐校准面板
+  Widget _buildOffsetPanel(ColorScheme cs) {
+    final secs = (_subOffsetMs / 1000.0);
+    final sign = secs > 0 ? '+' : '';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tune, size: 16, color: cs.primary),
+              const SizedBox(width: 6),
+              Text('字幕对齐校准',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: cs.primary)),
+              const Spacer(),
+              Text('偏移 $sign${secs.toStringAsFixed(2)} 秒',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text('字幕比视频早/晚时调这里，画面与字幕就对得上了',
+              style: TextStyle(fontSize: 11, color: cs.outline)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _offsetBtn('早 0.5s', () => _adjustOffset(500)),
+              const SizedBox(width: 6),
+              _offsetBtn('早 0.1s', () => _adjustOffset(100)),
+              const SizedBox(width: 6),
+              _offsetBtn('晚 0.1s', () => _adjustOffset(-100)),
+              const SizedBox(width: 6),
+              _offsetBtn('晚 0.5s', () => _adjustOffset(-500)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _autoAlign,
+                  icon: const Icon(Icons.my_location, size: 16),
+                  label: const Text('按当前句自动对齐', style: TextStyle(fontSize: 12)),
+                ),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton(
+                onPressed: () => _adjustOffset(-_subOffsetMs),
+                child: const Text('归零', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _offsetBtn(String label, VoidCallback onTap) => Expanded(
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(label, style: const TextStyle(fontSize: 11)),
+        ),
+      );
 
   Widget _buildLine(int i) {
     final cs = Theme.of(context).colorScheme;
@@ -562,40 +917,115 @@ String _fmt(Duration d) {
 class _ExplainSheet extends StatefulWidget {
   final String sentence;
   final ValueChanged<String> onTranslated;
-  const _ExplainSheet({required this.sentence, required this.onTranslated});
+  final int lineIndex;
+  final int materialId;
+  final String? savedPayload;
+  const _ExplainSheet({
+    required this.sentence,
+    required this.onTranslated,
+    required this.lineIndex,
+    required this.materialId,
+    this.savedPayload,
+  });
 
   @override
   State<_ExplainSheet> createState() => _ExplainSheetState();
 }
 
-class _ExplainSheetState extends State<_ExplainSheet> {
-  AiExplain? _data;
+class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 3, vsync: this);
+  AnalysisResult? _data;
   String? _error;
-  bool _loading = true;
+  bool _loading = false;
+  String _source = '';
+
+  // 离线导入
+  final TextEditingController _importCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _run();
+    if (widget.savedPayload != null && widget.savedPayload!.isNotEmpty) {
+      try {
+        final m = jsonDecode(widget.savedPayload!) as Map<String, dynamic>;
+        _data = AnalysisResult.fromJson(m);
+        _source = '已保存的结果';
+      } catch (_) {}
+    }
   }
 
-  Future<void> _run() async {
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _importCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(AnalysisResult r, String source) async {
+    await AppDb.instance.saveAnalysis(
+      widget.materialId,
+      widget.lineIndex,
+      jsonEncode(r.toJson()),
+      source: source,
+    );
+    if (mounted) {
+      setState(() {
+        _data = r;
+        _source = source;
+      });
+      if (r.translation.isNotEmpty) widget.onTranslated(r.translation);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已保存，下次打开直接看')));
+    }
+  }
+
+  /// 路线一：在线解析（用自己的 AI Key）
+  Future<void> _runOnline() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final r = await AiService.explain(widget.sentence);
-      if (mounted) {
-        setState(() {
-          _data = r;
-          _loading = false;
-        });
-        if (r.translation.isNotEmpty) widget.onTranslated(r.translation);
-      }
+      final r = await AnalysisService.analyzeOnline(widget.sentence);
+      await _save(r, '在线解析');
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = e.toString().replaceFirst('Exception: ', '');
           _loading = false;
         });
       }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// 路线二：离线导入（豆包等外部 AI 的结果，不需要联网）
+  Future<void> _runImport() async {
+    final text = _importCtrl.text.trim();
+    if (text.isEmpty) {
+      setState(() => _error = '请先粘贴内容，或从文件导入');
+      return;
+    }
+    try {
+      final r = AnalysisService.parseImported(text);
+      await _save(r, '离线导入');
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _pickFile() async {
+    final files = await FilePicker.pickFiles(type: FileType.any);
+    if (files.isEmpty) return;
+    final src = files.first.path;
+    if (src == null) return;
+    try {
+      final txt = await File(src).readAsString();
+      if (!mounted) return;
+      setState(() => _importCtrl.text = txt);
+      await _runImport();
+    } catch (e) {
+      if (mounted) setState(() => _error = '读取文件失败：$e');
     }
   }
 
@@ -605,64 +1035,167 @@ class _ExplainSheetState extends State<_ExplainSheet> {
     final dt = Theme.of(context).textTheme;
     return SafeArea(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('AI 句解', style: dt.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Text(widget.sentence, style: dt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
-              const SizedBox(height: 14),
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_error != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_error!, style: TextStyle(color: cs.error)),
-                    const SizedBox(height: 8),
-                    Text('提示：到「设置」填入 Base URL / API Key / 模型 即可使用 AI。',
-                        style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                  ],
-                )
-              else if (_data != null) ...[
-                _section('翻译', cs),
-                Text(_data!.translation, style: dt.bodyLarge),
-                if (_data!.structure.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _section('意群拆分', cs),
-                  ..._data!.structure.map((s) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('• $s', style: dt.bodyMedium),
-                      )),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('语法分析',
+                        style: dt.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                  ),
+                  if (_source.isNotEmpty)
+                    Text(_source,
+                        style: TextStyle(fontSize: 11, color: cs.outline)),
                 ],
-                if (_data!.phrases.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _section('重点词组', cs),
-                  ..._data!.phrases.map((ph) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('• ${ph.phrase} — ${ph.meaning}', style: dt.bodyMedium),
-                      )),
-                ],
-                if (_data!.grammar.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _section('语法与要点', cs),
-                  ..._data!.grammar.map((g) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('• $g', style: dt.bodyMedium),
-                      )),
-                ],
+              ),
+            ),
+            TabBar(
+              controller: _tabs,
+              tabs: const [
+                Tab(text: '在线解析'),
+                Tab(text: '离线导入'),
+                Tab(text: '结果'),
               ],
-            ],
-          ),
+            ),
+            Flexible(
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  _tabOnline(cs, dt),
+                  _tabImport(cs, dt),
+                  _tabResult(cs, dt),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _tabOnline(ColorScheme cs, TextTheme dt) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        Text('用你自己的 AI 解析这句（DeepSeek / Groq / Gemini，Key 在设置里）',
+            style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
+        const SizedBox(height: 10),
+        Text(widget.sentence, style: dt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: _loading ? null : _runOnline,
+          icon: _loading
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.auto_awesome),
+          label: Text(_loading ? '解析中…' : '在线解析'),
+        ),
+        const SizedBox(height: 8),
+        Text('不联网也能用：切到「离线导入」页，把豆包等 AI 生成的解析结果粘进来。',
+            style: dt.bodySmall?.copyWith(color: cs.outline, height: 1.5)),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: dt.bodySmall?.copyWith(color: cs.error)),
+        ],
+      ],
+    );
+  }
+
+  Widget _tabImport(ColorScheme cs, TextTheme dt) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        Text('把豆包/其他 AI 生成的解析结果粘进来，或从文件导入。会自动识别 JSON 与 Markdown 两种格式。',
+            style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _importCtrl,
+          maxLines: 8,
+          minLines: 5,
+          decoration: InputDecoration(
+            hintText: '例如：\n翻译：...\n意群：...\n词组：...\n语法：...',
+            border: const OutlineInputBorder(),
+            alignLabelWithHint: true,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _runImport,
+                icon: const Icon(Icons.download_done),
+                label: const Text('导入并保存'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              onPressed: _pickFile,
+              icon: const Icon(Icons.folder_open, size: 18),
+              label: const Text('选文件'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text('支持格式：{"translation":"…","structure":[…],"phrases":[…],"grammar":[…]} 或中文键的 JSON，或 Markdown 小标题分段。',
+            style: dt.bodySmall?.copyWith(color: cs.outline, height: 1.5)),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: dt.bodySmall?.copyWith(color: cs.error)),
+        ],
+      ],
+    );
+  }
+
+  Widget _tabResult(ColorScheme cs, TextTheme dt) {
+    final d = _data;
+    if (d == null || d.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text('还没有解析结果\n去「在线解析」或「离线导入」生成一份',
+              textAlign: TextAlign.center, style: dt.bodyMedium?.copyWith(color: cs.outline, height: 1.6)),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        if (d.translation.isNotEmpty) ...[
+          _section('翻译', cs),
+          Text(d.translation, style: dt.bodyLarge),
+        ],
+        if (d.structure.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _section('意群拆分', cs),
+          ...d.structure.map((s) => Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('• $s', style: dt.bodyMedium),
+              )),
+        ],
+        if (d.phrases.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _section('重点词组', cs),
+          ...d.phrases.map((ph) => Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  ph.meaning.isEmpty ? '• ${ph.phrase}' : '• ${ph.phrase} — ${ph.meaning}',
+                  style: dt.bodyMedium,
+                ),
+              )),
+        ],
+        if (d.grammar.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _section('语法与要点', cs),
+          ...d.grammar.map((g) => Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('• $g', style: dt.bodyMedium),
+              )),
+        ],
+      ],
     );
   }
 

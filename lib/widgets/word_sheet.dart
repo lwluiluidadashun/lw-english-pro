@@ -5,6 +5,7 @@ import '../dict.dart';
 import '../models.dart';
 import '../online_dict.dart';
 import '../tts_service.dart';
+import 'dict_sources_sheet.dart';
 
 /// 点词弹窗：离线丰富释义 + 发音 + 加入生词本 + 在线例句 + （联网）AI 语境释义
 Future<void> showWordSheet(
@@ -34,6 +35,7 @@ class _WordSheet extends StatefulWidget {
 class _WordSheetState extends State<_WordSheet> {
   DictEntry? _entry;
   List<DictEntry> _phrases = const [];
+  List<DictEntry> _sameRoot = const [];
   bool _loading = true;
   bool _aiLoading = false;
   String? _aiText;
@@ -56,11 +58,13 @@ class _WordSheetState extends State<_WordSheet> {
     } catch (_) {}
     final e = DictService.lookup(w);
     final ph = DictService.relatedPhrases(w);
+    final sr = DictService.sameRoot(w);
     final existing = await AppDb.instance.findWord(w);
     if (!mounted) return;
     setState(() {
       _entry = e;
       _phrases = ph;
+      _sameRoot = sr;
       _loading = false;
       _saved = existing != null;
     });
@@ -142,6 +146,23 @@ class _WordSheetState extends State<_WordSheet> {
         child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary)),
       );
 
+  /// 英音 / 美音 发音按钮
+  Widget _accentButton(TtsAccent accent) {
+    final cs = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: '${accent.label}发音',
+      child: TextButton.icon(
+        onPressed: () => TtsService.speakWith(widget.word, accent),
+        icon: const Icon(Icons.volume_up, size: 18),
+        label: Text(accent.label, style: TextStyle(fontSize: 12, color: cs.primary)),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+      ),
+    );
+  }
+
   /// 中文释义行：词性前缀（n. / vt. / a.）加粗着色，后接释义
   Widget _meaningLine(String line, ColorScheme cs, TextTheme dt) {
     final m = RegExp(r'^([a-z]{1,6}\.\s*)(.*)$').firstMatch(line);
@@ -195,11 +216,10 @@ class _WordSheetState extends State<_WordSheet> {
                     Expanded(
                       child: Text(widget.word, style: dt.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
                     ),
-                    IconButton.filledTonal(
-                      tooltip: '发音',
-                      onPressed: () => TtsService.speak(widget.word),
-                      icon: const Icon(Icons.volume_up),
-                    ),
+                    // 英美双发音
+                    _accentButton(TtsAccent.us),
+                    const SizedBox(width: 4),
+                    _accentButton(TtsAccent.uk),
                   ],
                 ),
                 if (e != null && e.phonetic.isNotEmpty)
@@ -282,6 +302,24 @@ class _WordSheetState extends State<_WordSheet> {
                         style: dt.bodyMedium,
                       ),
                     ),
+                ],
+                if (_sameRoot.isNotEmpty) ...[
+                  _sectionTitle('同根词', cs),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final r in _sameRoot)
+                        ActionChip(
+                          label: Text(r.word),
+                          onPressed: () {
+                            Navigator.pop(context);
+                            showWordSheet(context,
+                                word: r.word, sentence: widget.sentence, materialId: widget.materialId);
+                          },
+                        ),
+                    ],
+                  ),
                 ],
                 const SizedBox(height: 12),
                 Text('语境：${widget.sentence}', style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
@@ -368,6 +406,13 @@ class _WordSheetState extends State<_WordSheet> {
                 ],
                 if (_onlineError != null)
                   Text(_onlineError!, style: dt.bodySmall?.copyWith(color: cs.outline)),
+                const SizedBox(height: 6),
+                // 换其他词典查（免费源 + 付费源）
+                TextButton.icon(
+                  onPressed: () => showDictSourceSheet(context, widget.word),
+                  icon: const Icon(Icons.travel_explore, size: 18),
+                  label: const Text('换其他词典查'),
+                ),
               ],
             ),
           ),

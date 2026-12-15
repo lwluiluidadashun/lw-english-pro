@@ -19,12 +19,13 @@ class AppDb {
     final dir = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dir, 'engpro.db'),
-      version: 1,
+      version: 3,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE materials(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           title TEXT, kind TEXT, media_path TEXT, srt_path TEXT,
-          last_pos_ms INTEGER DEFAULT 0, created_at INTEGER)''');
+          last_pos_ms INTEGER DEFAULT 0, created_at INTEGER,
+          sub_offset_ms INTEGER DEFAULT 0)''');
         await d.execute('''CREATE TABLE words(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           word TEXT, phonetic TEXT, meaning TEXT, context TEXT,
@@ -34,6 +35,27 @@ class AppDb {
         await d.execute('''CREATE TABLE daily_stats(
           date TEXT PRIMARY KEY, seconds INTEGER DEFAULT 0,
           reviews INTEGER DEFAULT 0, new_words INTEGER DEFAULT 0)''');
+        await d.execute('''CREATE TABLE analyses(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          material_id INTEGER, line_index INTEGER, payload TEXT,
+          source TEXT, updated_at INTEGER,
+          UNIQUE(material_id, line_index))''');
+      },
+      onUpgrade: (d, from, to) async {
+        if (from < 2) {
+          try {
+            await d.execute('ALTER TABLE materials ADD COLUMN sub_offset_ms INTEGER DEFAULT 0');
+          } catch (_) {}
+        }
+        if (from < 3) {
+          try {
+            await d.execute('''CREATE TABLE analyses(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              material_id INTEGER, line_index INTEGER, payload TEXT,
+              source TEXT, updated_at INTEGER,
+              UNIQUE(material_id, line_index))''');
+          } catch (_) {}
+        }
       },
     );
     return _db!;
@@ -64,6 +86,70 @@ class AppDb {
   Future<void> updateMaterialSrt(int id, String? srtPath) async {
     final d = await db;
     await d.update('materials', {'srt_path': srtPath}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// 重命名资料库条目
+  Future<void> renameMaterial(int id, String title) async {
+    final d = await db;
+    await d.update('materials', {'title': title}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// 保存字幕时间偏移（毫秒，正数=字幕往后）
+  Future<void> updateMaterialOffset(int id, int offsetMs) async {
+    final d = await db;
+    await d.update('materials', {'sub_offset_ms': offsetMs}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---------- analyses（句解结果，在线与离线统一存这里） ----------
+
+  /// 读取某条字幕的句解结果
+  Future<String?> getAnalysis(int materialId, int lineIndex) async {
+    final d = await db;
+    final rows = await d.query('analyses',
+        where: 'material_id = ? AND line_index = ?',
+        whereArgs: [materialId, lineIndex],
+        limit: 1);
+    if (rows.isEmpty) return null;
+    return rows.first['payload'] as String?;
+  }
+
+  /// 读取整份资料的所有句解
+  Future<Map<int, String>> listAnalyses(int materialId) async {
+    final d = await db;
+    final rows = await d.query('analyses', where: 'material_id = ?', whereArgs: [materialId]);
+    final out = <int, String>{};
+    for (final r in rows) {
+      out[(r['line_index'] ?? 0) as int] = (r['payload'] ?? '') as String;
+    }
+    return out;
+  }
+
+  /// 保存句解结果
+  Future<void> saveAnalysis(
+    int materialId,
+    int lineIndex,
+    String payload, {
+    String source = 'online',
+  }) async {
+    final d = await db;
+    await d.insert(
+      'analyses',
+      {
+        'material_id': materialId,
+        'line_index': lineIndex,
+        'payload': payload,
+        'source': source,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// 删除某条字幕的句解
+  Future<void> deleteAnalysis(int materialId, int lineIndex) async {
+    final d = await db;
+    await d.delete('analyses',
+        where: 'material_id = ? AND line_index = ?', whereArgs: [materialId, lineIndex]);
   }
 
   // ---------- words ----------

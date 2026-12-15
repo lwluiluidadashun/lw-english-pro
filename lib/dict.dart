@@ -423,4 +423,70 @@ class DictService {
     out.sort((a, b) => a.word.compareTo(b.word));
     return out;
   }
+
+  /// 同根词 / 同词族：找共享词干的相关词（如 relax / relax / relaxation / relaxed）
+  /// 做法：取词干（去常见后缀），在词库里找同词干的词条，按词频排序。
+  static List<DictEntry> sameRoot(String raw) {
+    final w = _clean(raw);
+    if (w.isEmpty || _baseDict == null) return [];
+    final root = _stemOf(w);
+    if (root.length < 3) return [];
+
+    // 收集候选：正序（root + 后缀）与逆序（词干在中间，如 re-lax）
+    final cands = <String, int>{};
+
+    void consider(String key) {
+      if (key == w) return;
+      final e = _entry(key, key);
+      if (e == null) return;
+      cands[key] = e.freq;
+    }
+
+    // 后缀派生：relaxed / relaxation / relaxing ...
+    for (final suf in _suffixes) {
+      consider('${root}$suf');
+    }
+    // 逆序派生：un-/re-/dis- 前缀
+    for (final pre in const ['un', 're', 'dis', 'non', 'over', 'under']) {
+      consider('$pre$root');
+    }
+    // 前缀相同：relaxed -> relaxed 里 stem = relax；若 stem 已等于 w，则再试加后缀的变体
+    final stem = _stemOf(w);
+    for (final suf in _suffixes) {
+      consider('$stem$suf');
+    }
+
+    final out = <DictEntry>[];
+    for (final key in cands.keys) {
+      final e = _entry(key, key);
+      if (e != null) out.add(e);
+    }
+    out.sort((a, b) => a.freq.compareTo(b.freq));
+    return out.take(8).toList();
+  }
+
+  static const _suffixes = [
+    'ed', 'ing', 'es', 's', 'd', 'ion', 'tion', 'ation', 'ions', 'ations',
+    'ment', 'ments', 'ness', 'ity', 'ities', 'able', 'ible', 'ful', 'less',
+    'ly', 'er', 'est', 'al', 'ic', 'ize', 'ise', 'ized', 'ised', 'izing',
+    'ising', 'y', 'ance', 'ence', 'ant', 'ent',
+  ];
+
+  /// 粗略词干：剥离常见后缀（保留至少 3 个字符）
+  static String _stemOf(String w) {
+    for (final suf in _suffixes) {
+      if (w.length - suf.length >= 3 && w.endsWith(suf)) {
+        var s = w.substring(0, w.length - suf.length);
+        // 双写辅音还原：running -> run
+        if (s.length >= 2 &&
+            s[s.length - 1] == s[s.length - 2] &&
+            'bcdfglmnprt'.contains(s[s.length - 1])) {
+          s = s.substring(0, s.length - 1);
+        }
+        // e 结尾还原：relaxed -> relax（handled by suffix 'ed' → relax）
+        return s;
+      }
+    }
+    return w;
+  }
 }

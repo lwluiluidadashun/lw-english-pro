@@ -6,6 +6,7 @@ class MaterialItem {
   String? srtPath;
   int lastPosMs;
   int createdAt;
+  int subOffsetMs; // 字幕时间偏移（毫秒）
 
   MaterialItem({
     this.id,
@@ -15,6 +16,7 @@ class MaterialItem {
     this.srtPath,
     this.lastPosMs = 0,
     this.createdAt = 0,
+    this.subOffsetMs = 0,
   });
 
   Map<String, dynamic> toMap() => {
@@ -25,6 +27,7 @@ class MaterialItem {
         'srt_path': srtPath,
         'last_pos_ms': lastPosMs,
         'created_at': createdAt,
+        'sub_offset_ms': subOffsetMs,
       };
 
   factory MaterialItem.fromMap(Map<String, dynamic> m) => MaterialItem(
@@ -35,6 +38,7 @@ class MaterialItem {
         srtPath: m['srt_path'] as String?,
         lastPosMs: (m['last_pos_ms'] ?? 0) as int,
         createdAt: (m['created_at'] ?? 0) as int,
+        subOffsetMs: (m['sub_offset_ms'] ?? 0) as int,
       );
 }
 

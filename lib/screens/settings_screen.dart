@@ -10,6 +10,7 @@ import '../db.dart';
 import '../dict.dart';
 import '../settings.dart';
 import 'dict_screen.dart';
+import 'dict_sources_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -238,13 +239,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           const SizedBox(height: 20),
+          _header('在线词典源（浏览器）', cs),
+          const SizedBox(height: 6),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(Icons.travel_explore, color: cs.primary),
+              title: const Text('在线词典源清单'),
+              subtitle: const Text('免费源：剑桥 / Merriam-Webster / 有道 / 词典网 / 欧路\n付费源：牛津 / 朗文 / 柯林斯 / 麦克米伦（标注清楚）'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const DictSourcesScreen()));
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+
+          const SizedBox(height: 20),
           _header('关于', cs),
           const SizedBox(height: 6),
           Text(
-            '李武英语进阶 v1.1.0\n'
+            '李武英语进阶 v1.2.0\n'
             '离线优先 · 在线增强（BYOK）\n'
             '离线词典：ECDICT 富词库，约 ${DictService.ready ? DictService.baseWordCount : 58261} 主词条 + 887 常用短语\n'
-            '在线能力：AI 句解 / 语境释义（填 Key）、在线例句（免费，免 Key）、扩展词包下载',
+            '在线能力：链接下载视频 / AI 句解（在线+离线导入）/ 在线例句 / 扩展词包下载 / 在线词典源',
             style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, height: 1.7),
           ),
         ],

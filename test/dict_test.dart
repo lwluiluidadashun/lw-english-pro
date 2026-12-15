@@ -35,4 +35,15 @@ void main() {
     expect(DictService.baseWordCount, greaterThan(50000));
     expect(DictService.phraseCount, greaterThan(500));
   });
+
+  test('同根词：relax 能找到同族词', () {
+    final sr = DictService.sameRoot('relax');
+    expect(sr, isNotEmpty);
+    // 同根词不应包含自己
+    expect(sr.any((e) => e.word == 'relax'), isFalse);
+  });
+
+  test('同根词：短词不返回噪声', () {
+    expect(DictService.sameRoot('a'), isEmpty);
+  });
 }
