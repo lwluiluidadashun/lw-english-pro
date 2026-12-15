@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../db.dart';
 import '../dict.dart';
 import '../settings.dart';
+import 'dict_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -218,12 +219,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(fontSize: 12, color: cs.outline)),
 
           const SizedBox(height: 20),
+          _header('离线词库', cs),
+          const SizedBox(height: 6),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(Icons.menu_book_outlined, color: cs.primary),
+              title: const Text('词库管理'),
+              subtitle: Text(DictService.ready
+                  ? '标准词库 ${DictService.baseWordCount} 词条 + 短语 ${DictService.phraseCount} 条 · 已下载 ${DictService.installedPackIds.length} 个扩展词包'
+                  : '标准词库（约 5.8 万词条）+ 在线下载计算机/医学/口语词包'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const DictScreen()));
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+
+          const SizedBox(height: 20),
           _header('关于', cs),
           const SizedBox(height: 6),
           Text(
-            '李武英语进阶 v1.0.0\n'
+            '李武英语进阶 v1.1.0\n'
             '离线优先 · 在线增强（BYOK）\n'
-            '离线词典：${DictService.ready ? '已加载' : '首次查词时加载'}（ECDICT 精选，约 2 万主词条）',
+            '离线词典：ECDICT 富词库，约 ${DictService.ready ? DictService.baseWordCount : 58261} 主词条 + 887 常用短语\n'
+            '在线能力：AI 句解 / 语境释义（填 Key）、在线例句（免费，免 Key）、扩展词包下载',
             style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, height: 1.7),
           ),
         ],

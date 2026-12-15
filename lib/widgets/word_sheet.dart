@@ -3,9 +3,10 @@ import '../ai.dart';
 import '../db.dart';
 import '../dict.dart';
 import '../models.dart';
+import '../online_dict.dart';
 import '../tts_service.dart';
 
-/// 点词弹窗：离线释义 + 发音 + 加入生词本 + （联网）AI 语境释义
+/// 点词弹窗：离线丰富释义 + 发音 + 加入生词本 + 在线例句 + （联网）AI 语境释义
 Future<void> showWordSheet(
   BuildContext context, {
   required String word,
@@ -32,10 +33,14 @@ class _WordSheet extends StatefulWidget {
 
 class _WordSheetState extends State<_WordSheet> {
   DictEntry? _entry;
+  List<DictEntry> _phrases = const [];
   bool _loading = true;
   bool _aiLoading = false;
   String? _aiText;
   String? _aiError;
+  bool _onlineLoading = false;
+  OnlineSupplement? _online;
+  String? _onlineError;
   bool _saved = false;
 
   @override
@@ -50,10 +55,12 @@ class _WordSheetState extends State<_WordSheet> {
       await DictService.ensureLoaded();
     } catch (_) {}
     final e = DictService.lookup(w);
+    final ph = DictService.relatedPhrases(w);
     final existing = await AppDb.instance.findWord(w);
     if (!mounted) return;
     setState(() {
       _entry = e;
+      _phrases = ph;
       _loading = false;
       _saved = existing != null;
     });
@@ -65,7 +72,7 @@ class _WordSheetState extends State<_WordSheet> {
     final newWord = WordCard(
       word: w,
       phonetic: _entry?.phonetic ?? '',
-      meaning: (_aiText ?? _entry?.definition ?? '').trim(),
+      meaning: (_entry?.primaryMeaning ?? _aiText ?? _entry?.translation ?? '').trim(),
       context: widget.sentence,
       materialId: widget.materialId,
       createdAt: DateTime.now().millisecondsSinceEpoch,
@@ -99,85 +106,270 @@ class _WordSheetState extends State<_WordSheet> {
     }
   }
 
+  Future<void> _loadOnline() async {
+    setState(() {
+      _onlineLoading = true;
+      _onlineError = null;
+    });
+    try {
+      final r = await OnlineDict.fetch(widget.word.toLowerCase());
+      if (mounted) setState(() => _online = r);
+    } catch (e) {
+      if (mounted) setState(() => _onlineError = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _onlineLoading = false);
+    }
+  }
+
+  Widget _chip(String text, ColorScheme cs, {bool filled = false}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: filled ? cs.primaryContainer : cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 12,
+            color: filled ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+
+  Widget _sectionTitle(String t, ColorScheme cs) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 6),
+        child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary)),
+      );
+
+  /// 中文释义行：词性前缀（n. / vt. / a.）加粗着色，后接释义
+  Widget _meaningLine(String line, ColorScheme cs, TextTheme dt) {
+    final m = RegExp(r'^([a-z]{1,6}\.\s*)(.*)$').firstMatch(line);
+    if (m != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(
+              text: m.group(1),
+              style: TextStyle(fontWeight: FontWeight.bold, color: cs.primary),
+            ),
+            TextSpan(text: m.group(2)),
+          ]),
+          style: dt.bodyLarge?.copyWith(height: 1.45),
+        ),
+      );
+    }
+    final isTag = line.startsWith('[');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        line,
+        style: dt.bodyMedium?.copyWith(
+          height: 1.45,
+          color: isTag ? cs.onSurfaceVariant : cs.onSurface,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dt = Theme.of(context).textTheme;
+    final e = _entry;
+    final maxH = MediaQuery.sizeOf(context).height * 0.86;
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.of(context).viewInsets.bottom),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Text(widget.word, style: dt.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-                  ),
-                  IconButton.filledTonal(
-                    tooltip: '发音',
-                    onPressed: () => TtsService.speak(widget.word),
-                    icon: const Icon(Icons.volume_up),
-                  ),
-                ],
-              ),
-              if (_entry != null && _entry!.phonetic.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('/${_entry!.phonetic}/', style: dt.bodyMedium?.copyWith(color: cs.primary)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.of(context).viewInsets.bottom),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(widget.word, style: dt.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: '发音',
+                      onPressed: () => TtsService.speak(widget.word),
+                      icon: const Icon(Icons.volume_up),
+                    ),
+                  ],
                 ),
-              const SizedBox(height: 4),
-              if (_loading)
-                const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator())
-              else if (_entry != null)
-                Text(_entry!.definition, style: dt.bodyLarge)
-              else
-                Text('离线词典未收录该词', style: dt.bodyMedium?.copyWith(color: cs.outline)),
-              const SizedBox(height: 12),
-              Text('语境：${widget.sentence}',
-                  style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _saved ? null : _addWord,
-                      icon: Icon(_saved ? Icons.check : Icons.star_border),
-                      label: Text(_saved ? '已在生词本' : '加入生词本'),
+                if (e != null && e.phonetic.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text('/${e.phonetic}/', style: dt.bodyMedium?.copyWith(color: cs.primary)),
+                  ),
+                // 标签行：柯林斯 / 牛津3000 / 考试标签
+                if (e != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (e.collins > 0) _chip('柯林斯 ${'★' * e.collins}', cs, filled: true),
+                        if (e.oxford) _chip('牛津 3000 核心词', cs, filled: true),
+                        for (final t in e.examLabels) _chip(t, cs),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _aiLoading ? null : _askAi,
-                      icon: _aiLoading
-                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.auto_awesome),
-                      label: const Text('AI 语境释义'),
+                const SizedBox(height: 4),
+                if (_loading)
+                  const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator())
+                else if (e != null) ...[
+                  ...e.translationLines.map((l) => _meaningLine(l, cs, dt)),
+                  if (e.posDist.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        '词性频率：${e.posDist.map((x) => '${x.key} ${x.value}%').join(' · ')}',
+                        style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                      ),
                     ),
-                  ),
+                  if (e.forms.isNotEmpty) ...[
+                    _sectionTitle('词形变化', cs),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final f in e.forms) _chip('${f.key} ${f.value}', cs),
+                      ],
+                    ),
+                  ],
+                  if (e.definitionLines.isNotEmpty)
+                    Theme(
+                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: const EdgeInsets.only(bottom: 4),
+                        dense: true,
+                        title: Text('英文释义（英英）', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary)),
+                        children: [
+                          for (final l in e.definitionLines)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text('• $l', style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.4)),
+                            ),
+                        ],
+                      ),
+                    ),
+                ] else
+                  Text('离线词典未收录该词', style: dt.bodyMedium?.copyWith(color: cs.outline)),
+                if (_phrases.isNotEmpty) ...[
+                  _sectionTitle('常用短语', cs),
+                  for (final ph in _phrases.take(6))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(
+                            text: '${ph.word}  ',
+                            style: TextStyle(fontWeight: FontWeight.w600, color: cs.onSurface),
+                          ),
+                          TextSpan(
+                            text: ph.primaryMeaning,
+                            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                          ),
+                        ]),
+                        style: dt.bodyMedium,
+                      ),
+                    ),
                 ],
-              ),
-              if (_aiText != null) ...[
                 const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text('AI：$_aiText', style: dt.bodyMedium),
+                Text('语境：${widget.sentence}', style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _saved ? null : _addWord,
+                        icon: Icon(_saved ? Icons.check : Icons.star_border),
+                        label: Text(_saved ? '已在生词本' : '加入生词本'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _aiLoading ? null : _askAi,
+                        icon: _aiLoading
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.auto_awesome),
+                        label: const Text('AI 语境释义'),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-              if (_aiError != null) ...[
+                if (_aiText != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text('AI：$_aiText', style: dt.bodyMedium),
+                  ),
+                ],
+                if (_aiError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(_aiError!, style: dt.bodySmall?.copyWith(color: cs.error)),
+                ],
                 const SizedBox(height: 10),
-                Text(_aiError!, style: dt.bodySmall?.copyWith(color: cs.error)),
+                // 在线例句（免费词典，联网时可用）
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: _onlineLoading ? null : _loadOnline,
+                      icon: _onlineLoading
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.travel_explore, size: 18),
+                      label: Text(_online == null ? '在线例句（联网补充）' : '重新获取在线例句'),
+                    ),
+                  ],
+                ),
+                if (_online != null) ...[
+                  if (_online!.examples.isEmpty)
+                    Text('在线词典暂无例句', style: dt.bodySmall?.copyWith(color: cs.outline))
+                  else
+                    for (final s in _online!.examples)
+                      InkWell(
+                        onTap: () => TtsService.speak(s),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.volume_up_outlined, size: 15, color: cs.primary),
+                              const SizedBox(width: 5),
+                              Expanded(child: Text(s, style: dt.bodyMedium?.copyWith(height: 1.4))),
+                            ],
+                          ),
+                        ),
+                      ),
+                  if (_online!.synonyms.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final s in _online!.synonyms.take(8)) _chip(s, cs),
+                      ],
+                    ),
+                  ],
+                ],
+                if (_onlineError != null)
+                  Text(_onlineError!, style: dt.bodySmall?.copyWith(color: cs.outline)),
               ],
-            ],
+            ),
           ),
         ),
       ),
