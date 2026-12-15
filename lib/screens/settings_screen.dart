@@ -1,0 +1,238 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../db.dart';
+import '../dict.dart';
+import '../settings.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late TextEditingController _base;
+  late TextEditingController _key;
+  late TextEditingController _model;
+  late double _rate;
+  bool _showKey = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _base = TextEditingController(text: AppSettings.aiBaseUrl);
+    _key = TextEditingController(text: AppSettings.aiApiKey);
+    _model = TextEditingController(text: AppSettings.aiModel);
+    _rate = AppSettings.ttsRate;
+  }
+
+  @override
+  void dispose() {
+    _base.dispose();
+    _key.dispose();
+    _model.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveAi() async {
+    await AppSettings.setAi(_base.text, _key.text, _model.text);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('AI 设置已保存')));
+  }
+
+  void _applyPreset(String base, String model) {
+    setState(() {
+      _base.text = base;
+      _model.text = model;
+    });
+  }
+
+  Future<void> _exportBackup() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final data = await AppDb.instance.exportAll();
+      final json = const JsonEncoder.withIndent('  ').convert(data);
+      Directory dir;
+      try {
+        dir = (await getExternalStorageDirectory())!;
+      } catch (_) {
+        dir = await getApplicationDocumentsDirectory();
+      }
+      final now = DateTime.now();
+      final ts = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
+          '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+      final f = File(p.join(dir.path, 'engpro_backup_$ts.json'));
+      await f.writeAsString(json);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('备份已导出'),
+          content: SelectableText(
+            '已保存 ${(data['words'] as List).length} 个生词、${(data['daily_stats'] as List).length} 天记录\n\n路径：\n${f.path}',
+            style: const TextStyle(fontSize: 13, height: 1.5),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('好'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导出失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    if (_busy) return;
+    final files = await FilePicker.pickFiles(type: FileType.any);
+    if (files.isEmpty) return;
+    final src = files.first.path;
+    if (src == null) return;
+    if (p.extension(src).toLowerCase() != '.json') {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请选择备份 .json 文件')));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final txt = await File(src).readAsString();
+      final data = jsonDecode(txt) as Map<String, dynamic>;
+      if (data['app'] != 'engpro') {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('不是本 App 的备份文件')));
+        return;
+      }
+      final r = await AppDb.instance.importAll(data);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('导入完成：新增生词 ${r['words']} 个，合并统计 ${r['stats']} 天')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导入失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('设置')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          _header('AI 增强（可选 · 联网用，BYOK）', cs),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ActionChip(label: const Text('DeepSeek'), onPressed: () => _applyPreset('https://api.deepseek.com/v1', 'deepseek-flash')),
+              ActionChip(label: const Text('Groq'), onPressed: () => _applyPreset('https://api.groq.com/openai/v1', 'llama-3.3-70b-versatile')),
+              ActionChip(label: const Text('Gemini'), onPressed: () => _applyPreset('https://generativelanguage.googleapis.com/v1beta/openai', 'gemini-2.0-flash')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _base,
+            decoration: const InputDecoration(labelText: 'Base URL', hintText: 'https://api.deepseek.com/v1', border: OutlineInputBorder()),
+            keyboardType: TextInputType.url,
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _key,
+            obscureText: !_showKey,
+            decoration: InputDecoration(
+              labelText: 'API Key',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _showKey = !_showKey),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _model,
+            decoration: const InputDecoration(labelText: '模型名', hintText: 'deepseek-flash', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.icon(onPressed: _saveAi, icon: const Icon(Icons.save_outlined), label: const Text('保存 AI 设置')),
+          const SizedBox(height: 6),
+          Text('不填也能离线使用：播放、字幕、查词、发音、生词本、复习、统计全部离线可用。AI 只用于句解和语境释义。',
+              style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5)),
+
+          const SizedBox(height: 20),
+          _header('发音语速', cs),
+          Row(
+            children: [
+              const Text('慢'),
+              Expanded(
+                child: Slider(
+                  value: _rate,
+                  min: 0.25,
+                  max: 0.8,
+                  divisions: 11,
+                  label: _rate.toStringAsFixed(2),
+                  onChanged: (v) => setState(() => _rate = v),
+                  onChangeEnd: (v) async {
+                    await AppSettings.setTtsRate(v);
+                  },
+                ),
+              ),
+              const Text('快'),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+          _header('数据备份', cs),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _exportBackup,
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: const Text('导出备份 JSON'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _importBackup,
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('导入备份'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text('备份包含生词本和学习统计；视频/音频/字幕文件不打包（体积大）。',
+              style: TextStyle(fontSize: 12, color: cs.outline)),
+
+          const SizedBox(height: 20),
+          _header('关于', cs),
+          const SizedBox(height: 6),
+          Text(
+            '李武英语进阶 v1.0.0\n'
+            '离线优先 · 在线增强（BYOK）\n'
+            '离线词典：${DictService.ready ? '已加载' : '首次查词时加载'}（ECDICT 精选，约 2 万主词条）',
+            style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, height: 1.7),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(String t, ColorScheme cs) => Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 2),
+        child: Text(t, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: cs.primary)),
+      );
+}

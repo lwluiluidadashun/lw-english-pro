@@ -1,0 +1,202 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+import 'models.dart';
+
+String todayStr([DateTime? d]) {
+  final t = d ?? DateTime.now();
+  final m = t.month.toString().padLeft(2, '0');
+  final dd = t.day.toString().padLeft(2, '0');
+  return '${t.year}-$m-$dd';
+}
+
+class AppDb {
+  AppDb._();
+  static final AppDb instance = AppDb._();
+  static Database? _db;
+
+  Future<Database> get db async {
+    if (_db != null) return _db!;
+    final dir = await getDatabasesPath();
+    _db = await openDatabase(
+      p.join(dir, 'engpro.db'),
+      version: 1,
+      onCreate: (d, v) async {
+        await d.execute('''CREATE TABLE materials(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT, kind TEXT, media_path TEXT, srt_path TEXT,
+          last_pos_ms INTEGER DEFAULT 0, created_at INTEGER)''');
+        await d.execute('''CREATE TABLE words(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          word TEXT, phonetic TEXT, meaning TEXT, context TEXT,
+          material_id INTEGER, created_at INTEGER, due_ms INTEGER,
+          stability REAL DEFAULT 0, difficulty REAL DEFAULT 5,
+          reps INTEGER DEFAULT 0, lapses INTEGER DEFAULT 0)''');
+        await d.execute('''CREATE TABLE daily_stats(
+          date TEXT PRIMARY KEY, seconds INTEGER DEFAULT 0,
+          reviews INTEGER DEFAULT 0, new_words INTEGER DEFAULT 0)''');
+      },
+    );
+    return _db!;
+  }
+
+  // ---------- materials ----------
+  Future<List<MaterialItem>> listMaterials() async {
+    final d = await db;
+    final rows = await d.query('materials', orderBy: 'created_at DESC');
+    return rows.map(MaterialItem.fromMap).toList();
+  }
+
+  Future<int> insertMaterial(MaterialItem m) async {
+    final d = await db;
+    return d.insert('materials', m.toMap());
+  }
+
+  Future<void> deleteMaterial(int id) async {
+    final d = await db;
+    await d.delete('materials', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> updateMaterialPos(int id, int ms) async {
+    final d = await db;
+    await d.update('materials', {'last_pos_ms': ms}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> updateMaterialSrt(int id, String? srtPath) async {
+    final d = await db;
+    await d.update('materials', {'srt_path': srtPath}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---------- words ----------
+  Future<List<WordCard>> listWords() async {
+    final d = await db;
+    final rows = await d.query('words', orderBy: 'created_at DESC');
+    return rows.map(WordCard.fromMap).toList();
+  }
+
+  Future<List<WordCard>> dueWords(int nowMs) async {
+    final d = await db;
+    final rows = await d.query('words',
+        where: 'due_ms <= ?', whereArgs: [nowMs], orderBy: 'due_ms ASC');
+    return rows.map(WordCard.fromMap).toList();
+  }
+
+  Future<int> countWords() async {
+    final d = await db;
+    return Sqflite.firstIntValue(await d.rawQuery('SELECT COUNT(*) FROM words')) ?? 0;
+  }
+
+  Future<int> countDue(int nowMs) async {
+    final d = await db;
+    return Sqflite.firstIntValue(
+            await d.rawQuery('SELECT COUNT(*) FROM words WHERE due_ms <= ?', [nowMs])) ??
+        0;
+  }
+
+  Future<WordCard?> findWord(String word) async {
+    final d = await db;
+    final rows = await d.query('words', where: 'word = ?', whereArgs: [word], limit: 1);
+    if (rows.isEmpty) return null;
+    return WordCard.fromMap(rows.first);
+  }
+
+  Future<int> insertWord(WordCard w) async {
+    final d = await db;
+    return d.insert('words', w.toMap());
+  }
+
+  Future<void> updateWord(WordCard w) async {
+    final d = await db;
+    await d.update('words', w.toMap(), where: 'id = ?', whereArgs: [w.id]);
+  }
+
+  Future<void> deleteWord(int id) async {
+    final d = await db;
+    await d.delete('words', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---------- daily stats ----------
+  Future<DailyStat> getStat(String date) async {
+    final d = await db;
+    final rows = await d.query('daily_stats', where: 'date = ?', whereArgs: [date], limit: 1);
+    if (rows.isEmpty) return DailyStat(date: date);
+    return DailyStat.fromMap(rows.first);
+  }
+
+  Future<void> _bump(String date, String col, int delta) async {
+    final d = await db;
+    await d.execute(
+        'INSERT INTO daily_stats(date,$col) VALUES(?,?) ON CONFLICT(date) DO UPDATE SET $col = $col + ?',
+        [date, delta, delta]);
+  }
+
+  Future<void> addSeconds(int sec) => _bump(todayStr(), 'seconds', sec);
+  Future<void> addReview() => _bump(todayStr(), 'reviews', 1);
+  Future<void> addNewWord() => _bump(todayStr(), 'new_words', 1);
+
+  Future<Map<String, DailyStat>> allStats() async {
+    final d = await db;
+    final rows = await d.query('daily_stats');
+    final out = <String, DailyStat>{};
+    for (final r in rows) {
+      final s = DailyStat.fromMap(r);
+      out[s.date] = s;
+    }
+    return out;
+  }
+
+  // ---------- backup ----------
+  Future<Map<String, dynamic>> exportAll() async {
+    final d = await db;
+    final materials = await d.query('materials');
+    final words = await d.query('words');
+    final stats = await d.query('daily_stats');
+    return {
+      'app': 'engpro',
+      'version': 1,
+      'exported_at': DateTime.now().toIso8601String(),
+      'materials': materials,
+      'words': words,
+      'daily_stats': stats,
+    };
+  }
+
+  Future<Map<String, int>> importAll(Map<String, dynamic> data, {bool merge = true}) async {
+    final d = await db;
+    var words = 0, stats = 0, materials = 0;
+    await d.transaction((txn) async {
+      if (!merge) {
+        await txn.delete('words');
+        await txn.delete('daily_stats');
+      }
+      final ws = (data['words'] as List?) ?? [];
+      for (final w in ws) {
+        final m = (w as Map).cast<String, dynamic>();
+        final existing = await txn.query('words', where: 'word = ?', whereArgs: [m['word']]);
+        if (existing.isEmpty) {
+          final row = Map<String, dynamic>.from(m)..remove('id');
+          await txn.insert('words', row);
+          words++;
+        }
+      }
+      final ss = (data['daily_stats'] as List?) ?? [];
+      for (final s in ss) {
+        final m = (s as Map).cast<String, dynamic>();
+        final ex = await txn.query('daily_stats', where: 'date = ?', whereArgs: [m['date']]);
+        if (ex.isEmpty) {
+          await txn.insert('daily_stats', m);
+        } else {
+          await txn.update('daily_stats', {
+            'seconds': ((ex.first['seconds'] ?? 0) as int) + ((m['seconds'] ?? 0) as int),
+            'reviews': ((ex.first['reviews'] ?? 0) as int) + ((m['reviews'] ?? 0) as int),
+            'new_words':
+                ((ex.first['new_words'] ?? 0) as int) + ((m['new_words'] ?? 0) as int),
+          }, where: 'date = ?', whereArgs: [m['date']]);
+        }
+        stats++;
+      }
+      final ms = (data['materials'] as List?) ?? [];
+      materials = ms.length;
+    });
+    return {'words': words, 'stats': stats, 'materials': materials};
+  }
+}
