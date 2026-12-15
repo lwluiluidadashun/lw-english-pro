@@ -29,7 +29,8 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
     if (url.isEmpty) {
       setState(() => _error = '请先粘贴链接');
       return;
-    }    setState(() {
+    }
+    setState(() {
       _busy = true;
       _error = null;
       _progress = 0;
@@ -70,7 +71,7 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
           children: [
             Text('链接导入视频', style: dt.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            Text('支持 YouTube 链接，以及 .mp4 / .mp3 / .webm 等直链。下载后存进 App，可离线精听。',
+            Text('支持 YouTube、B站（链接/b23.tv 短链/BV 号）、带内嵌视频的网页（og:video 等），以及 .mp4 / .mp3 / .m3u8 直链。下载后存进 App，可离线精听。',
                 style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
             const SizedBox(height: 14),
             TextField(
@@ -79,7 +80,7 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
               keyboardType: TextInputType.url,
               decoration: InputDecoration(
                 labelText: '视频链接',
-                hintText: 'https://www.youtube.com/watch?v=...',
+                hintText: 'YouTube / B站 / 网页视频 / .mp4 直链',
                 border: const OutlineInputBorder(),
                 errorText: _error,
               ),
@@ -89,7 +90,7 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
             CheckboxListTile(
               value: _wantSub,
               onChanged: _busy ? null : (v) => setState(() => _wantSub = v ?? true),
-              title: const Text('一并下载字幕（YouTube 自动字幕）', style: TextStyle(fontSize: 13)),
+              title: const Text('一并下载字幕（YouTube 字幕 / B站 CC 字幕）', style: TextStyle(fontSize: 13)),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               dense: true,
