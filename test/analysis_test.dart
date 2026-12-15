@@ -150,6 +150,8 @@ VTT line
     });
   });
 
+  realWorldImportTest();
+
   group('AnalysisResult 序列化', () {
     test('JSON 往返不丢字段', () {
       final r = AnalysisResult(
@@ -164,5 +166,65 @@ VTT line
       expect(back.phrases.first.phrase, 'p');
       expect(back.grammar.first, 'g1');
     });
+  });
+}
+
+/// 真实场景：豆包/其他 AI 的常见输出格式（回归用）
+void realWorldImportTest() {
+  test('Markdown 带 # 标题正确分段', () {
+    const md = '''## 翻译
+我很好，谢谢。
+
+## 意群拆分
+1. I am | 我
+2. fine | 很好
+
+## 重点词组
+- thank you — 谢谢
+
+## 语法要点
+- be动词跟在主语后''';
+    final r = AnalysisService.parseImported(md);
+    expect(r.translation, '我很好，谢谢。');
+    expect(r.structure.length, 2);
+    expect(r.phrases.length, 1);
+    expect(r.phrases.first.phrase, 'thank you');
+    expect(r.grammar.length, 1);
+  });
+
+  test('豆包口语化输出正确分段', () {
+    const raw = '''好的！这句 "I am doing well, thank you" 的意思是：
+我挺好的，谢谢你。
+
+意群：
+1. I am doing well | 我挺好的
+2. thank you | 谢谢
+
+重点表达：
+thank you - 谢谢
+take care - 保重
+
+语法点：
+1. 现在进行时：am + doing
+2. well 在这里是副词，修饰 doing''';
+    final r = AnalysisService.parseImported(raw);
+    expect(r.structure.length, 2);
+    expect(r.phrases.length, 2);
+    expect(r.phrases.map((p) => p.phrase), contains('take care'));
+    expect(r.grammar.length, 2);
+  });
+
+  test('**加粗** 标题也能识别', () {
+    const md = '''**翻译**：这是译文
+
+**意群**：
+1. A | 甲
+
+**语法要点**：
+- 某要点''';
+    final r = AnalysisService.parseImported(md);
+    expect(r.translation, '这是译文');
+    expect(r.structure.length, 1);
+    expect(r.grammar.length, 1);
   });
 }

@@ -198,16 +198,31 @@ class AnalysisService {
     final buf = <String, List<String>>{};
 
     for (final raw in lines) {
-      final line = raw.trim();
+      var line = raw.trim();
       if (line.isEmpty) continue;
+
+      // 剥掉 Markdown 标题符号与加粗标记
+      var isHeading = false;
+      final hm = RegExp(r'^(#{1,6})\s*(.+)$').firstMatch(line);
+      if (hm != null) {
+        line = hm.group(2)!.trim();
+        isHeading = true;
+      }
+      // 剥离加粗标记（可能只包住标签，如「**翻译**：内容」）
+      // 注意：Dart 的 replaceAll 不支持 $1 分组引用，必须用 replaceAllMapped
+      line = line.replaceAllMapped(RegExp(r'\*\*(.+?)\*\*'), (m) => m.group(1) ?? '').trim();
+      // 单星号斜体：只处理整行被包住的情况（避免误伤乘法/星号）
+      if (line.startsWith('*') && line.endsWith('*') && line.length > 2) {
+        line = line.substring(1, line.length - 1).trim();
+      }
 
       // 情况一：标签与内容同行（如「翻译：xxx」「1. 意群：xxx」）
       final inline = RegExp(
-        r'^(?:#{1,6}\s*|【([^】]{1,12})】|(\*\*)?)\s*([0-9一二三四五六七八九十.、\s]{0,6}[\u4e00-\u9fa5A-Za-z]{2,12})\s*[:：]\s*(.*)$',
+        r'^(?:\*\*)?\s*([0-9一二三四五六七八九十.、\s]{0,6}[\u4e00-\u9fa5A-Za-z]{2,12})\s*[:：]\s*(.*)$',
       ).firstMatch(line);
       if (inline != null) {
-        final label = (inline.group(2) ?? inline.group(3) ?? '').trim();
-        final content = (inline.group(4) ?? '').trim();
+        final label = inline.group(1)!.trim();
+        final content = inline.group(2)!.trim();
         if (label.isNotEmpty) {
           final sec = _normalizeSection(label);
           if (content.isEmpty) {
@@ -223,14 +238,24 @@ class AnalysisService {
         }
       }
 
-      // 情况二：独立标题行
+      // 情况二：独立标题行（Markdown # 标题，或「翻译：」结尾，或【翻译】）
       final head = RegExp(
-        r'^(?:#{1,6}\s*|【([^】]{1,12})】|(?:\*\*)?\s*([0-9一二三四五六七八九十.、\s]{0,6}[\u4e00-\u9fa5A-Za-z]{2,12})\s*[:：]\s*$)',
+        r'^(?:【([^】]{1,12})】|(?:\*\*)?\s*([0-9一二三四五六七八九十.、\s]{0,6}[\u4e00-\u9fa5A-Za-z]{2,12})\s*[:：]\s*$)',
       ).firstMatch(line);
       if (head != null) {
         final label = (head.group(1) ?? head.group(2) ?? '').trim();
         if (label.isNotEmpty) {
           section = _normalizeSection(label);
+          buf.putIfAbsent(section, () => <String>[]);
+          continue;
+        }
+      }
+
+      // 情况三：Markdown 标题（剥掉 # 之后）——标签本身没有冒号
+      if (isHeading) {
+        final sec = _normalizeSection(line);
+        if (sec != 'grammar' || _looksLikeLabel(line)) {
+          section = sec;
           buf.putIfAbsent(section, () => <String>[]);
           continue;
         }
@@ -263,11 +288,34 @@ class AnalysisService {
   }
 
   static String _normalizeSection(String label) {
-    final l = label.replaceAll(RegExp(r'[0-9.、\s]'), '');
-    if (l.contains('翻译') || l.contains('译文') || l.contains('意思')) return 'translation';
-    if (l.contains('意群') || l.contains('结构') || l.contains('断句')) return 'structure';
-    if (l.contains('词组') || l.contains('短语') || l.contains('搭配')) return 'phrases';
-    if (l.contains('语法') || l.contains('要点') || l.contains('讲解') || l.contains('分析') || l.contains('用词')) return 'grammar';
+    final l = label.replaceAll(RegExp(r'[0-9.、\s*#]'), '').trim();
+    if (l.contains('翻译') || l.contains('译文') || l.contains('意思') || l.contains('句意')) {
+      return 'translation';
+    }
+    if (l.contains('意群') || l.contains('结构') || l.contains('断句') || l.contains('拆分')) {
+      return 'structure';
+    }
+    if (l.contains('词组') || l.contains('短语') || l.contains('搭配') ||
+        l.contains('表达') || l.contains('重点句型') || l.contains('口语')) {
+      return 'phrases';
+    }
+    if (l.contains('语法') || l.contains('要点') || l.contains('讲解') ||
+        l.contains('分析') || l.contains('用词') || l.contains('语法点') ||
+        l.contains('知识点') || l.contains('说明')) {
+      return 'grammar';
+    }
     return 'grammar';
+  }
+
+  /// 判断一个 Markdown 标题行是否像一个语义标签（而不是普通标题）
+  static bool _looksLikeLabel(String s) {
+    const labels = [
+      '翻译', '译文', '意群', '结构', '断句', '拆分', '词组', '短语', '搭配',
+      '表达', '语法', '要点', '讲解', '分析', '用词', '知识点', '说明', '口语句型',
+    ];
+    for (final l in labels) {
+      if (s.contains(l)) return true;
+    }
+    return false;
   }
 }

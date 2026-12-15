@@ -4,8 +4,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -974,6 +973,8 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
         _source = source;
       });
       if (r.translation.isNotEmpty) widget.onTranslated(r.translation);
+      // 跳到结果页签，立刻看到导入效果
+      if (_tabs.index != 2) _tabs.animateTo(2);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已保存，下次打开直接看')));
     }
   }
@@ -1111,12 +1112,53 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
         Text('把豆包/其他 AI 生成的解析结果粘进来，或从文件导入。会自动识别 JSON 与 Markdown 两种格式。',
             style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
         const SizedBox(height: 10),
+        // 一键复制提示词：省得自己编
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: cs.primaryContainer.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.lightbulb_outline, size: 16, color: cs.primary),
+                  const SizedBox(width: 6),
+                  Text('推荐做法：一键复制提示词 → 粘到豆包 → 把回答复制回来',
+                      style: dt.bodySmall?.copyWith(fontWeight: FontWeight.bold, color: cs.primary)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '请用英语老师身份讲解这句英文（来自视频字幕），用中文输出，格式如下：\n'
+                '翻译：整句中文翻译\n'
+                '意群：\n1. 英文片段 | 中文\n2. 英文片段 | 中文\n'
+                '重点词组：\n- 词组 — 中文释义\n'
+                '语法要点：\n- 一条一句\n'
+                '原句：${widget.sentence}',
+                style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  onPressed: _copyPrompt,
+                  icon: const Icon(Icons.copy, size: 18),
+                  label: const Text('复制这段提示词'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: _importCtrl,
           maxLines: 8,
           minLines: 5,
           decoration: InputDecoration(
-            hintText: '例如：\n翻译：...\n意群：...\n词组：...\n语法：...',
+            hintText: '把豆包的回答粘贴到这里\n（JSON 或 Markdown 都能认）',
             border: const OutlineInputBorder(),
             alignLabelWithHint: true,
           ),
@@ -1140,7 +1182,7 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
           ],
         ),
         const SizedBox(height: 8),
-        Text('支持格式：{"translation":"…","structure":[…],"phrases":[…],"grammar":[…]} 或中文键的 JSON，或 Markdown 小标题分段。',
+        Text('支持格式：{"translation":"…","structure":[…],"phrases":[…],"grammar":[…]} 或中文键的 JSON，或 Markdown 小标题分段（## 翻译 / 意群 / 重点词组 / 语法要点）。',
             style: dt.bodySmall?.copyWith(color: cs.outline, height: 1.5)),
         if (_error != null) ...[
           const SizedBox(height: 10),
@@ -1148,6 +1190,26 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
         ],
       ],
     );
+  }
+
+  /// 复制提示词模板到剪贴板
+  Future<void> _copyPrompt() async {
+    final prompt = '请用英语老师身份讲解这句英文（来自视频字幕），用中文输出，格式如下：\n'
+        '翻译：整句中文翻译\n'
+        '意群：\n1. 英文片段 | 中文\n2. 英文片段 | 中文\n'
+        '重点词组：\n- 词组 — 中文释义\n'
+        '语法要点：\n- 一条一句\n'
+        '原句：${widget.sentence}';
+    try {
+      await Clipboard.setData(ClipboardData(text: prompt));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('提示词已复制，去豆包粘贴后把回答复制回来')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('复制失败：$e')));
+    }
   }
 
   Widget _tabResult(ColorScheme cs, TextTheme dt) {
