@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'settings.dart';
 
@@ -106,6 +107,18 @@ class TtsService {
       await _tts.setSpeechRate(AppSettings.ttsRate);
       await _tts.speak(text);
     } catch (_) {}
+  }
+
+  static const MethodChannel _sys = MethodChannel('com.yidubu.engpro/system');
+
+  /// 打开系统 TTS 设置页（原生 Intent；失败时返回 false，由调用方给文字兜底）
+  static Future<bool> openTtsSettings() async {
+    try {
+      final r = await _sys.invokeMethod<bool>('openTtsSettings');
+      return r ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> stop() async {

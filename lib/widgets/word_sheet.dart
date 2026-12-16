@@ -250,9 +250,34 @@ class _WordSheetState extends State<_WordSheet> {
                     if (snap.data != false) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        '本机未装英音语音包，英美按钮可能同声；在手机 TTS 设置里下载英语（英国）即可分开。',
-                        style: dt.bodySmall?.copyWith(color: cs.error, height: 1.4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '本机未装英音语音包，英美按钮可能同声。点下面按钮下载「英语（英国）」语音后即可分开。',
+                            style: dt.bodySmall?.copyWith(color: cs.error, height: 1.4),
+                          ),
+                          const SizedBox(height: 4),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final ok = await TtsService.openTtsSettings();
+                              if (!ok && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('没找到语音设置页，请到手机「设置 → 系统/更多设置 → 语言和输入 → 文字转语音(TTS)」里下载英语（英国）'),
+                                    duration: Duration(seconds: 5),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.settings_voice, size: 16),
+                            label: const Text('打开系统语音设置', style: TextStyle(fontSize: 12)),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                            ),
+                          ),
+                        ],
                       ),
                     );
                   },

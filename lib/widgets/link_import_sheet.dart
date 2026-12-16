@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../download_service.dart';
 
@@ -17,6 +18,25 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
   double _progress = 0;
   String _stage = '';
   String? _error;
+
+  /// 输入框里是否是抖音链接（整段分享文字也能识别）
+  bool get _isDouyin {
+    final u = DownloadService.extractUrlFromText(_ctrl.text);
+    return u.isNotEmpty && DownloadService.isDouyin(u);
+  }
+
+  Future<void> _openInBrowser() async {
+    final u = DownloadService.extractUrlFromText(_ctrl.text);
+    if (u.isEmpty) return;
+    try {
+      final ok = await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        setState(() => _error = '打不开浏览器，请手动复制网址到浏览器打开');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '打不开浏览器：$e');
+    }
+  }
 
   @override
   void dispose() {
@@ -86,6 +106,32 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
               ),
               onSubmitted: (_) => _start(),
             ),
+            if (_isDouyin) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: cs.errorContainer.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('已识别抖音链接。抖音视频需要登录会话，App 内直连不稳定，请按下面三步操作：',
+                        style: dt.bodySmall?.copyWith(color: cs.onErrorContainer, height: 1.5)),
+                    const SizedBox(height: 4),
+                    Text('① 点「在浏览器打开」→ ② 播放后点分享/保存本地（或在浏览器长按视频保存）→ ③ 回 App 资料库点「导入本地视频」选这个文件',
+                        style: dt.bodySmall?.copyWith(color: cs.onErrorContainer, height: 1.5)),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _openInBrowser,
+                      icon: const Icon(Icons.open_in_browser, size: 16),
+                      label: const Text('在浏览器打开', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 6),
             CheckboxListTile(
               value: _wantSub,

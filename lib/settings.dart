@@ -39,6 +39,25 @@ class AppSettings {
   static double get ttsRate => _p?.getDouble('tts_rate') ?? 0.45;
   static Future<void> setTtsRate(double v) async => _p?.setDouble('tts_rate', v);
 
+  /// 画面浮层字幕位置：0=上 1=中 2=下（默认中，避开视频自带字幕）
+  static int get subtitlePosition {
+    final i = _p?.getInt('subtitle_position') ?? 1;
+    return (i >= 0 && i <= 2) ? i : 1;
+  }
+
+  static Future<void> setSubtitlePosition(int v) async {
+    if (v < 0 || v > 2) return;
+    await _p?.setInt('subtitle_position', v);
+  }
+
+  /// 字幕位置文案（纯函数，供 UI 与测试共用）
+  static String subtitlePositionLabel(int v) => switch (v) {
+        0 => '上',
+        1 => '中',
+        2 => '下',
+        _ => '中',
+      };
+
   static int get skinIndex {
     final i = _p?.getInt('skin_index') ?? 0;
     return (i >= 0 && i < appSkins.length) ? i : 0;

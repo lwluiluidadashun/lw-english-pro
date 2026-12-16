@@ -13,6 +13,7 @@ import 'package:video_player/video_player.dart';
 import '../analysis.dart';
 import '../db.dart';
 import '../models.dart';
+import '../settings.dart';
 import '../srt.dart';
 import '../tts_service.dart';
 import '../widgets/word_sheet.dart';
@@ -54,6 +55,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _subOffsetMs = 0;
   bool _showOffsetBar = false;
 
+  // 画面浮层字幕位置：0=上 1=中 2=下；全屏控制条显隐
+  int _subPos = 1;
+  bool _showFsControls = true;
+
   bool _recording = false;
   String? _recPath;
 
@@ -63,6 +68,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     _subOffsetMs = widget.item.subOffsetMs;
+    _subPos = AppSettings.subtitlePosition;
     _init();
   }
 
@@ -220,6 +226,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (widget.item.id != null) {
       await AppDb.instance.updateMaterialOffset(widget.item.id!, next);
     }
+  }
+
+  /// 字幕位置循环切换：上→中→下，持久化
+  Future<void> _cycleSubPos() async {
+    final next = (_subPos + 1) % 3;
+    setState(() => _subPos = next);
+    await AppSettings.setSubtitlePosition(next);
   }
 
   /// 依据当前播放位置自动对齐：以当前句字幕起点为基准
@@ -562,6 +575,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 onSelected: (_) => setState(() => _showSubs = !_showSubs),
                               ),
                               ActionChip(
+                                avatar: const Icon(Icons.subtitles, size: 18),
+                                label: Text('字幕${AppSettings.subtitlePositionLabel(_subPos)}'),
+                                onPressed: _cycleSubPos,
+                              ),
+                              ActionChip(
                                 avatar: const Icon(Icons.auto_awesome, size: 18),
                                 label: const Text('AI 句解'),
                                 onPressed: _subs.isEmpty ? null : _explainCurrent,
@@ -578,10 +596,43 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// 画面字幕浮层：按 _subPos 放在上/中/下，避免与视频自带字幕挤在一起
+  Widget _subtitleOverlay(double fontSize) {
+    final line = _subs.isNotEmpty ? _subs[_cur] : null;
+    if (line == null || !_showSubs) return const SizedBox.shrink();
+    final txt = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        line.text,
+        textAlign: TextAlign.center,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: fontSize,
+          height: 1.35,
+          fontWeight: FontWeight.w600,
+          shadows: const [Shadow(color: Colors.black87, blurRadius: 5)],
+        ),
+      ),
+    );
+    // 上/下用 Positioned，中用一个铺满的 Center
+    if (_subPos == 0) {
+      return Positioned(top: 34, left: 8, right: 8, child: Center(child: txt));
+    }
+    if (_subPos == 2) {
+      return Positioned(bottom: 44, left: 8, right: 8, child: Center(child: txt));
+    }
+    return Positioned.fill(child: Center(child: txt));
+  }
+
   /// 视频舞台：双指缩放 / 点按播放暂停 / 全屏 / 画面上叠加时间与当前字幕
   Widget _buildVideoStage() {
     final ar = _video!.value.aspectRatio == 0 ? 16 / 9 : _video!.value.aspectRatio;
-    final line = _subs.isNotEmpty ? _subs[_cur] : null;
 
     final stage = InteractiveViewer(
       transformationController: _transform,
@@ -599,6 +650,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             fit: StackFit.expand,
             children: [
               VideoPlayer(_video!),
+              // 字幕浮层：位置可选上/中/下
+              _subtitleOverlay(15),
               // 画面底部渐变 + 时间
               Positioned(
                 left: 0,
@@ -617,23 +670,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // 当前字幕浮层（像可可英语那样显示在画面上）
-                      if (line != null && _showSubs)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            line.text,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              height: 1.35,
-                              fontWeight: FontWeight.w600,
-                              shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
-                            ),
-                          ),
-                        ),
                       Row(
                         children: [
                           Text(
@@ -709,106 +745,174 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     if (!_fullscreen) return stage;
 
-    // 全屏：横向铺满 + 顶部信息栏
+    // 全屏：视频整帧铺满 + 悬浮控制条（点画面可显隐），不再只显示一行时间
+    final cs = Theme.of(context).colorScheme;
     return ColoredBox(
       color: Colors.black,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: _toggleFullscreen,
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
-                ),
-                Expanded(
-                  child: Text(
-                    widget.item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 15),
-                  ),
-                ),
-                Text(
-                  '${_fmt(_pos)} / ${_fmt(_dur)}',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ),
-            Expanded(
-              // FittedBox(contain)：整帧按比例缩进横屏，不会被裁掉、也不会只露上半截
-              child: FittedBox(
-                fit: BoxFit.contain,
-                child: SizedBox(
-                  width: 1600,
-                  height: 1600 / ar,
-                  child: InteractiveViewer(
-                    transformationController: _transform,
-                    minScale: 1.0,
-                    maxScale: 4.0,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 视频舞台：FittedBox(contain) 整帧铺满，不被裁掉
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => setState(() => _showFsControls = !_showFsControls),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: SizedBox(
+                    width: 1600,
+                    height: 1600 / ar,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
                         VideoPlayer(_video!),
-                        if (line != null && _showSubs)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: Container(
-                              padding: const EdgeInsets.fromLTRB(24, 40, 24, 18),
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [Colors.transparent, Color(0xAA000000)],
-                                ),
-                              ),
-                              child: Text(
-                                line.text,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w600,
-                                  shadows: [Shadow(color: Colors.black87, blurRadius: 6)],
-                                ),
-                              ),
-                            ),
+                        _subtitleOverlay(26),
+                        if (!_playing)
+                          const Center(
+                            child: Icon(Icons.play_circle_fill, size: 72, color: Colors.white70),
                           ),
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: Material(
-                            color: Colors.black38,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: _toggleFullscreen,
-                              child: const Padding(
-                                padding: EdgeInsets.all(8),
-                                child: Icon(Icons.fullscreen_exit, color: Colors.white, size: 24),
-                              ),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          // 顶部信息栏（可隐藏）
+          if (_showFsControls)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(8, 6, 12, 18),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xCC000000), Colors.transparent],
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: _toggleFullscreen,
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    ),
+                    Expanded(
+                      child: Text(
+                        widget.item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 15),
+                      ),
+                    ),
+                    if (_scale > 1.02)
+                      Text('${(_scale * 100).toStringAsFixed(0)}%',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ),
+          // 底部悬浮控制条（进度/播放/逐句/速度/字幕位置/退出）
+          if (_showFsControls)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _buildFsControls(cs),
+            ),
+        ],
       ),
     );
   }
+
+  /// 全屏悬浮控制条
+  Widget _buildFsControls(ColorScheme cs) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Color(0xDD000000)],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Text(_fmt(_pos),
+                  style: const TextStyle(color: Colors.white, fontSize: 12,
+                      fontFeatures: [FontFeature.tabularFigures()])),
+              Expanded(
+                child: Slider(
+                  value: (_dur.inMilliseconds > 0
+                      ? (_pos.inMilliseconds / _dur.inMilliseconds).clamp(0.0, 1.0)
+                      : 0.0),
+                  activeColor: cs.primary,
+                  onChanged: (v) {
+                    if (_dur.inMilliseconds > 0) {
+                      setState(() => _pos = Duration(milliseconds: (v * _dur.inMilliseconds).round()));
+                    }
+                  },
+                  onChangeEnd: (v) {
+                    if (_dur.inMilliseconds > 0) {
+                      _seek(Duration(milliseconds: (v * _dur.inMilliseconds).round()));
+                    }
+                  },
+                ),
+              ),
+              Text(_fmt(_dur),
+                  style: const TextStyle(color: Colors.white, fontSize: 12,
+                      fontFeatures: [FontFeature.tabularFigures()])),
+            ],
+          ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              _fsIcon(Icons.skip_previous, '上一句',
+                  _subs.isEmpty ? null : () => _seek(_subs[(_cur - 1).clamp(0, _subs.length - 1)].start)),
+              _fsIcon(Icons.repeat_one, '单句循环', () => setState(() => _loop = !_loop),
+                  selected: _loop),
+              IconButton.filled(
+                tooltip: _playing ? '暂停' : '播放',
+                iconSize: 28,
+                onPressed: _togglePlay,
+                icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+              ),
+              _fsIcon(Icons.skip_next, '下一句',
+                  _subs.isEmpty ? null : () => _seek(_subs[(_cur + 1).clamp(0, _subs.length - 1)].start)),
+              TextButton(
+                onPressed: _changeSpeed,
+                child: Text('${_speed}x',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+              TextButton.icon(
+                onPressed: _cycleSubPos,
+                icon: const Icon(Icons.subtitles, size: 18, color: Colors.white),
+                label: Text('字幕${AppSettings.subtitlePositionLabel(_subPos)}',
+                    style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ),
+              _fsIcon(Icons.fullscreen_exit, '退出全屏', _toggleFullscreen),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fsIcon(IconData icon, String tip, VoidCallback? onPressed, {bool selected = false}) => IconButton(
+        tooltip: tip,
+        onPressed: onPressed,
+        icon: Icon(icon, color: selected ? csAccent : Colors.white),
+      );
+
+  Color get csAccent => Theme.of(context).colorScheme.primary;
+
 
   Future<void> _toggleFullscreen() async {
     setState(() => _fullscreen = !_fullscreen);

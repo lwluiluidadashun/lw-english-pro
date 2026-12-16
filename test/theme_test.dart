@@ -35,6 +35,19 @@ void main() {
     }
   });
 
+  test('字幕位置默认居中，三档循环写盘可读回且越界忽略', () async {
+    expect(AppSettings.subtitlePosition, 1);
+    expect(AppSettings.subtitlePositionLabel(0), '上');
+    expect(AppSettings.subtitlePositionLabel(1), '中');
+    expect(AppSettings.subtitlePositionLabel(2), '下');
+    for (final next in [2, 0, 1]) {
+      await AppSettings.setSubtitlePosition(next);
+      expect(AppSettings.subtitlePosition, next);
+    }
+    await AppSettings.setSubtitlePosition(99);
+    expect(AppSettings.subtitlePosition, 1);
+  });
+
   test('三种主题模式映射正确', () async {
     await AppSettings.setThemeMode(0);
     expect(AppSettings.themeMode.toString(), contains('system'));
