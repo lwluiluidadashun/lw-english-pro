@@ -62,6 +62,22 @@ class DownloadService {
         u.contains('bili2233.cn');
   }
 
+  static bool isDouyin(String url) {
+    final u = url.toLowerCase();
+    return u.contains('douyin.com') || u.contains('iesdouyin.com');
+  }
+
+  /// 从「复制打开抖音，看看【...】 https://v.douyin.com/xxx/ g@o.Du ...」这类
+  /// 分享整段文字里抠出第一个 http(s) 链接；纯网址原样返回。
+  static String extractUrlFromText(String raw) {
+    final text = raw.trim();
+    final m = RegExp(r'https?://[^\s<>"\}\)\]]+').firstMatch(text);
+    if (m == null) return text;
+    var u = m.group(0)!;
+    u = u.replaceFirst(RegExp(r'[，。！？；：、,;!?。\)】\}\]]+$'), '');
+    return u;
+  }
+
   static bool isHlsUrl(String url) {
     final u = url.toLowerCase();
     return u.contains('.m3u8');
@@ -287,7 +303,7 @@ class DownloadService {
     void Function(DownloadStage stage, double progress, String message)? onStage,
     bool wantSubtitle = true,
   }) async {
-    var url = rawUrl.trim();
+    var url = extractUrlFromText(rawUrl);
     if (url.isEmpty) throw Exception('链接为空');
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       // 允许直接贴 BV 号
@@ -303,6 +319,10 @@ class DownloadService {
     }
     if (isBilibili(url)) {
       return _downloadBilibili(url, onStage: onStage, wantSubtitle: wantSubtitle);
+    }
+    if (isDouyin(url)) {
+      throw Exception('已识别抖音链接，但抖音对未登录请求有签名/访客会话校验，App 内直接下载不稳定。'
+          '请用手机浏览器打开链接下载视频，再到资料库「导入本地视频」；字幕可另配 SRT。');
     }
     if (isHlsUrl(url)) {
       return _downloadHls(url, onStage: onStage);

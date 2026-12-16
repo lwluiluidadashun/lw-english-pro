@@ -378,6 +378,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     TtsService.stop();
     if (_fullscreen) {
       SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     if (widget.item.id != null) {
       AppDb.instance.updateMaterialPos(widget.item.id!, _pos.inMilliseconds);
@@ -396,6 +397,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isVideo = widget.item.kind == 'video';
+    // 全屏时整页只留视频，不能让 AppBar / 字幕列表 / 控制条再占高度，
+    // 否则横屏下视频只露出上半截（大哥 12-16 截图反馈）
+    if (_fullscreen && isVideo && _video != null && _video!.value.isInitialized) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        resizeToAvoidBottomInset: false,
+        body: _buildVideoStage(),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -518,7 +528,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               ),
                             ],
                           ),
-                          Row(
+                          // 用 Wrap 允许窄屏换行，避免 AI 句解按钮被裁掉
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               FilterChip(
                                 avatar: Icon(_recording ? Icons.stop : Icons.mic, size: 18),
@@ -526,33 +540,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 selected: _recording,
                                 onSelected: (_) => _toggleRecord(),
                               ),
-                              const SizedBox(width: 6),
-                              if (_recPath != null) ...[
+                              if (_recPath != null)
                                 ActionChip(
                                   avatar: const Icon(Icons.play_circle_outline, size: 18),
                                   label: const Text('回放'),
                                   onPressed: _playRecording,
                                 ),
-                                const SizedBox(width: 6),
-                              ],
-                              const Spacer(),
                               ActionChip(
                                 avatar: Icon(
-                                  _subOffsetMs == 0 ? Icons.tune : Icons.tune,
+                                  Icons.tune,
                                   size: 18,
                                   color: _subOffsetMs == 0 ? null : cs.primary,
                                 ),
                                 label: Text(_subOffsetMs == 0 ? '对齐校准' : '偏移${(_subOffsetMs / 1000).toStringAsFixed(1)}s'),
                                 onPressed: () => setState(() => _showOffsetBar = !_showOffsetBar),
                               ),
-                              const SizedBox(width: 6),
                               FilterChip(
                                 avatar: Icon(_showSubs ? Icons.visibility_off_outlined : Icons.visibility, size: 18),
                                 label: Text(_showSubs ? '盲听' : '显示字幕'),
                                 selected: !_showSubs,
                                 onSelected: (_) => setState(() => _showSubs = !_showSubs),
                               ),
-                              const SizedBox(width: 6),
                               ActionChip(
                                 avatar: const Icon(Icons.auto_awesome, size: 18),
                                 label: const Text('AI 句解'),
@@ -733,12 +741,66 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ],
             ),
             Expanded(
-              child: Center(
-                child: InteractiveViewer(
-                  transformationController: _transform,
-                  minScale: 1.0,
-                  maxScale: 4.0,
-                  child: AspectRatio(aspectRatio: ar, child: VideoPlayer(_video!)),
+              // FittedBox(contain)：整帧按比例缩进横屏，不会被裁掉、也不会只露上半截
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: SizedBox(
+                  width: 1600,
+                  height: 1600 / ar,
+                  child: InteractiveViewer(
+                    transformationController: _transform,
+                    minScale: 1.0,
+                    maxScale: 4.0,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        VideoPlayer(_video!),
+                        if (line != null && _showSubs)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(24, 40, 24, 18),
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Colors.transparent, Color(0xAA000000)],
+                                ),
+                              ),
+                              child: Text(
+                                line.text,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w600,
+                                  shadows: [Shadow(color: Colors.black87, blurRadius: 6)],
+                                ),
+                              ),
+                            ),
+                          ),
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Material(
+                            color: Colors.black38,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: _toggleFullscreen,
+                              child: const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Icon(Icons.fullscreen_exit, color: Colors.white, size: 24),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -754,6 +816,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _fullscreen
           ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
           : [DeviceOrientation.portraitUp],
+    );
+    // 隐藏状态栏/导航栏，横屏才真的铺满；退出时恢复
+    await SystemChrome.setEnabledSystemUIMode(
+      _fullscreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
     );
   }
 

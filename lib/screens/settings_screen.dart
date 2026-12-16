@@ -131,6 +131,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          _header('外观 · 皮肤', cs),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (var i = 0; i < appSkins.length; i++)
+                ChoiceChip(
+                  avatar: CircleAvatar(radius: 8, backgroundColor: appSkins[i].seed),
+                  label: Text(appSkins[i].name),
+                  selected: AppSettings.skinIndex == i,
+                  onSelected: (_) async {
+                    await AppSettings.setSkin(i);
+                    if (mounted) setState(() {});
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (var i = 0; i < 3; i++)
+                ChoiceChip(
+                  label: Text(['跟随系统', '浅色', '深色'][i]),
+                  selected: AppSettings.themeModeIndex == i,
+                  onSelected: (_) async {
+                    await AppSettings.setThemeMode(i);
+                    if (mounted) setState(() {});
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(),
           _header('AI 增强（可选 · 联网用，BYOK）', cs),
           const SizedBox(height: 8),
           Wrap(

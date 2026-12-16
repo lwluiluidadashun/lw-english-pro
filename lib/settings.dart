@@ -1,7 +1,25 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// 一套皮肤 = 一个种子色 + 名称；主题模式（跟随系统/浅/深）单独存
+class AppSkin {
+  final String name;
+  final Color seed;
+  const AppSkin(this.name, this.seed);
+}
+
+const List<AppSkin> appSkins = [
+  AppSkin('海蓝', Color(0xFF2E6F95)),
+  AppSkin('松绿', Color(0xFF2E7D5B)),
+  AppSkin('暖橙', Color(0xFFB05B2A)),
+  AppSkin('紫藤', Color(0xFF6A4FB3)),
+];
 
 class AppSettings {
   static SharedPreferences? _p;
+
+  /// 主题变化通知：设置页改完 bump 一下，根 Widget 立即重建
+  static final ValueNotifier<int> themeRevision = ValueNotifier<int>(0);
 
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
@@ -20,4 +38,35 @@ class AppSettings {
 
   static double get ttsRate => _p?.getDouble('tts_rate') ?? 0.45;
   static Future<void> setTtsRate(double v) async => _p?.setDouble('tts_rate', v);
+
+  static int get skinIndex {
+    final i = _p?.getInt('skin_index') ?? 0;
+    return (i >= 0 && i < appSkins.length) ? i : 0;
+  }
+
+  static AppSkin get skin => appSkins[skinIndex];
+
+  static Future<void> setSkin(int index) async {
+    if (index < 0 || index >= appSkins.length) return;
+    await _p?.setInt('skin_index', index);
+    themeRevision.value++;
+  }
+
+  /// 0=跟随系统 1=浅色 2=深色
+  static int get themeModeIndex {
+    final i = _p?.getInt('theme_mode') ?? 0;
+    return (i >= 0 && i <= 2) ? i : 0;
+  }
+
+  static ThemeMode get themeMode => switch (themeModeIndex) {
+        1 => ThemeMode.light,
+        2 => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+
+  static Future<void> setThemeMode(int index) async {
+    if (index < 0 || index > 2) return;
+    await _p?.setInt('theme_mode', index);
+    themeRevision.value++;
+  }
 }

@@ -71,7 +71,7 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
           children: [
             Text('链接导入视频', style: dt.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            Text('支持 YouTube、B站（链接/b23.tv 短链/BV 号）、带内嵌视频的网页（og:video 等），以及 .mp4 / .mp3 / .m3u8 直链。下载后存进 App，可离线精听。',
+            Text('支持 YouTube、B站（链接/b23.tv 短链/BV 号）、带内嵌视频的网页（og:video 等），以及 .mp4 / .mp3 / .m3u8 直链。抖音可粘贴整段分享文字，会自动抠出网址；但抖音视频需在浏览器下载后从资料库本地导入。',
                 style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
             const SizedBox(height: 14),
             TextField(

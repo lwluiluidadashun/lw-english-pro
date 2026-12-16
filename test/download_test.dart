@@ -13,6 +13,16 @@ void main() {
       expect(DownloadService.isDirectMedia('https://x.com/page.html'), false);
     });
 
+    test('抖音整段分享文字自动抠出网址', () {
+      const share = '6.43 复制打开抖音，看看【死囚漫步的作品】你是如何掉入爱情陷阱的 爱是自身散发的不是别人给的... '
+          'https://v.douyin.com/L9ngq3BLcHY/ g@o.Du :2pm 05/07 WMw:/';
+      final url = DownloadService.extractUrlFromText(share);
+      expect(url, 'https://v.douyin.com/L9ngq3BLcHY/');
+      expect(DownloadService.isDouyin(url), true);
+      expect(DownloadService.extractUrlFromText('https://x.com/a.mp4'), 'https://x.com/a.mp4');
+      expect(DownloadService.extractUrlFromText('BV1xx411c7mD'), 'BV1xx411c7mD');
+    });
+
     test('B站编号提取', () {
       expect(DownloadService.bilibiliIdFromUrl('https://www.bilibili.com/video/BV1xx411c7mD?p=2'), 'BV1xx411c7mD');
       expect(DownloadService.bilibiliIdFromUrl('https://m.bilibili.com/video/av170001'), 'av170001');

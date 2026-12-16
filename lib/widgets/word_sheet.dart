@@ -128,21 +128,24 @@ class _WordSheetState extends State<_WordSheet> {
     }
   }
 
-  Widget _chip(String text, ColorScheme cs, {bool filled = false}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: filled ? cs.primaryContainer : cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(6),
+  Widget _chip(String text, ColorScheme cs, {bool filled = false, String? tip}) {
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: filled ? cs.primaryContainer : cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          color: filled ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
         ),
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            color: filled ? cs.onPrimaryContainer : cs.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      );
+      ),
+    );
+    return tip == null ? chip : Tooltip(message: tip, child: chip);
+  }
 
   Widget _sectionTitle(String t, ColorScheme cs) => Padding(
         padding: const EdgeInsets.only(top: 14, bottom: 6),
@@ -152,17 +155,27 @@ class _WordSheetState extends State<_WordSheet> {
   /// 英音 / 美音 发音按钮
   Widget _accentButton(TtsAccent accent) {
     final cs = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: '${accent.label}发音',
-      child: TextButton.icon(
-        onPressed: () => TtsService.speakWith(widget.word, accent),
-        icon: const Icon(Icons.volume_up, size: 18),
-        label: Text(accent.label, style: TextStyle(fontSize: 12, color: cs.primary)),
-        style: TextButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-        ),
-      ),
+    return FutureBuilder<String?>(
+      future: TtsService.voiceName(accent),
+      initialData: null,
+      builder: (context, snap) {
+        final voice = snap.data;
+        final tip = voice != null && voice.isNotEmpty
+            ? '${accent.label}发音 · 本机语音：$voice'
+            : '${accent.label}：本机未安装 ${accent.locale} 语音包，可能与另一口音听起来一样。\n可在手机「设置 → 系统 → 语言和输入 → 文字转语音」下载英语（英国/美国）语音。';
+        return Tooltip(
+          message: tip,
+          child: TextButton.icon(
+            onPressed: () => TtsService.speakWith(widget.word, accent),
+            icon: Icon(voice == null ? Icons.volume_up_outlined : Icons.volume_up, size: 18),
+            label: Text(accent.label, style: TextStyle(fontSize: 12, color: cs.primary)),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -230,6 +243,20 @@ class _WordSheetState extends State<_WordSheet> {
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Text('/${e.phonetic}/', style: dt.bodyMedium?.copyWith(color: cs.primary)),
                   ),
+                FutureBuilder<bool>(
+                  future: TtsService.hasAccentVoice(TtsAccent.uk),
+                  initialData: true,
+                  builder: (context, snap) {
+                    if (snap.data != false) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        '本机未装英音语音包，英美按钮可能同声；在手机 TTS 设置里下载英语（英国）即可分开。',
+                        style: dt.bodySmall?.copyWith(color: cs.error, height: 1.4),
+                      ),
+                    );
+                  },
+                ),
                 // 标签行：柯林斯 / 牛津3000 / 考试标签
                 if (e != null)
                   Padding(
@@ -238,11 +265,25 @@ class _WordSheetState extends State<_WordSheet> {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        if (e.collins > 0) _chip('柯林斯 ${'★' * e.collins}', cs, filled: true),
-                        if (e.oxford) _chip('牛津 3000 核心词', cs, filled: true),
-                        for (final t in e.examLabels) _chip(t, cs),
+                        if (e.collins > 0)
+                          _chip('柯林斯 ${'★' * e.collins}', cs,
+                              filled: true,
+                              tip: '柯林斯词典星级（1–5）：来自 ECDICT 标注，星越多代表该词在柯林斯语料里越常用。'),
+                        if (e.oxford)
+                          _chip('牛津 3000 核心词', cs,
+                              filled: true,
+                              tip: '牛津 3000：英语最高频的 3000 个核心词，属于词典词频/核心词标记。'),
+                        for (final t in e.examLabels)
+                          _chip(t, cs,
+                              tip: '国内考试词表标记：这个词属于「$t」考试范围。灰底＝考试范围，不是频率高低。'),
                       ],
                     ),
+                  ),
+                if (e != null && (e.collins > 0 || e.oxford || e.examLabels.isNotEmpty))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text('蓝底＝词典/词频评级，灰底＝中考高考等考试词表',
+                        style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                   ),
                 const SizedBox(height: 4),
                 if (_loading)

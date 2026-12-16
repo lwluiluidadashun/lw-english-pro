@@ -17,26 +17,54 @@ Future<void> main() async {
   runApp(const EngProApp());
 }
 
-class EngProApp extends StatelessWidget {
+class EngProApp extends StatefulWidget {
   const EngProApp({super.key});
 
   @override
+  State<EngProApp> createState() => _EngProAppState();
+}
+
+class _EngProAppState extends State<EngProApp> {
+  @override
+  void initState() {
+    super.initState();
+    AppSettings.themeRevision.addListener(_onThemeChanged);
+  }
+
+  @override
+  void dispose() {
+    AppSettings.themeRevision.removeListener(_onThemeChanged);
+    super.dispose();
+  }
+
+  void _onThemeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  ThemeData _theme(Color seed, Brightness brightness) {
+    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+    return ThemeData(
+      colorScheme: scheme,
+      useMaterial3: true,
+      scaffoldBackgroundColor: scheme.surface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        elevation: 0,
+        centerTitle: false,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF2E6F95));
+    final seed = AppSettings.skin.seed;
     return MaterialApp(
       title: '李武英语进阶',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: scheme,
-        useMaterial3: true,
-        scaffoldBackgroundColor: scheme.surface,
-        appBarTheme: AppBarTheme(
-          backgroundColor: scheme.surface,
-          foregroundColor: scheme.onSurface,
-          elevation: 0,
-          centerTitle: false,
-        ),
-      ),
+      theme: _theme(seed, Brightness.light),
+      darkTheme: _theme(seed, Brightness.dark),
+      themeMode: AppSettings.themeMode,
       home: const HomeShell(),
     );
   }
