@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../db.dart';
 import '../fsrs.dart';
 import '../models.dart';
+import 'player_screen.dart';
 
 class ReviewScreen extends StatefulWidget {
   const ReviewScreen({super.key});
@@ -15,6 +16,8 @@ class ReviewScreen extends StatefulWidget {
 
 class _ReviewScreenState extends State<ReviewScreen> {
   List<WordCard> _due = [];
+  List<SavedSentence> _sentences = [];
+  bool _tabSentences = false; // false=生词 true=难句
   int _total = 0;
   bool _loading = true;
   bool _showAnswer = false;
@@ -30,9 +33,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final now = DateTime.now().millisecondsSinceEpoch;
     final due = await AppDb.instance.dueWords(now);
     final total = await AppDb.instance.countWords();
+    final sentences = await AppDb.instance.listSentences();
     if (!mounted) return;
     setState(() {
       _due = due;
+      _sentences = sentences;
       _total = total;
       _loading = false;
       _showAnswer = false;
@@ -64,14 +69,23 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_due.isEmpty && !_loading ? '生词复习' : '生词复习（待复习 ${_due.length}）'),
+        title: Text(_tabSentences
+            ? '难句复习（${_sentences.length} 句）'
+            : (_due.isEmpty && !_loading ? '生词复习' : '生词复习（待复习 ${_due.length}）')),
         actions: [
+          IconButton(
+            tooltip: _tabSentences ? '切到生词' : '切到难句',
+            onPressed: () => setState(() => _tabSentences = !_tabSentences),
+            icon: Icon(_tabSentences ? Icons.style_outlined : Icons.format_quote),
+          ),
           IconButton(tooltip: '刷新', onPressed: _reload, icon: const Icon(Icons.refresh)),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _due.isEmpty
+          : _tabSentences
+              ? _buildSentences(cs)
+              : _due.isEmpty
               ? _buildEmpty(cs)
               : Padding(
                   padding: const EdgeInsets.all(16),
@@ -123,11 +137,25 @@ class _ReviewScreenState extends State<ReviewScreen> {
                                         color: cs.primaryContainer.withValues(alpha: 0.5),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: Text(
-                                        _due.first.meaning.isEmpty ? '（无释义）' : _due.first.meaning,
-                                        style: const TextStyle(fontSize: 16, height: 1.5),
-                                      ),
-                                    ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _due.first.meaning.isEmpty ? '（无释义）' : _due.first.meaning,
+                            style: const TextStyle(fontSize: 16, height: 1.5),
+                          ),
+                          if (_due.first.materialId != null && _due.first.timeMs > 0) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: () => _openAt(
+                                  _due.first.materialId!, _due.first.timeMs),
+                              icon: const Icon(Icons.play_circle_outline, size: 18),
+                              label: const Text('回原片听这一句'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                                 ],
                               ),
                             ),
@@ -154,6 +182,93 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     ],
                   ),
                 ),
+    );
+  }
+
+  /// 跳回原资料的指定时间点：借 lastPosMs 传进去，播放器会 seek 过去
+  Future<void> _openAt(int materialId, int timeMs) async {
+    final mats = await AppDb.instance.listMaterials();
+    final target = mats.where((m) => m.id == materialId).toList();
+    if (target.isEmpty || !mounted) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('原资料已删除，无法跳转')));
+      }
+      return;
+    }
+    final item = target.first..lastPosMs = timeMs;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PlayerScreen(item: item)),
+    );
+    if (mounted) _reload();
+  }
+
+  Widget _buildSentences(ColorScheme cs) {
+    if (_sentences.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.format_quote, size: 56, color: cs.outline),
+              const SizedBox(height: 12),
+              Text('还没有收藏难句',
+                  style: TextStyle(fontSize: 18, color: cs.onSurfaceVariant)),
+              const SizedBox(height: 8),
+              Text('播放器底部「收藏难句」把当前句存进来，\n可一键跳回原句反复练。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: cs.outline, height: 1.6)),
+            ],
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: _sentences.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, i) {
+        final s = _sentences[i];
+        return Card(
+          elevation: 0,
+          color: cs.surfaceContainerLow,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.text, style: const TextStyle(fontSize: 16, height: 1.5)),
+                if (s.translation.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(s.translation,
+                      style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, height: 1.4)),
+                ],
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => _openAt(s.materialId, s.timeMs),
+                      icon: const Icon(Icons.play_circle_outline, size: 18),
+                      label: const Text('回原句练'),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await AppDb.instance.deleteSentence(s.id!);
+                        await _reload();
+                      },
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('删除'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

@@ -12,6 +12,7 @@ import 'package:video_player/video_player.dart';
 
 import '../analysis.dart';
 import '../db.dart';
+import '../learning.dart';
 import '../models.dart';
 import '../settings.dart';
 import '../srt.dart';
@@ -59,6 +60,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _subPos = 1;
   bool _showFsControls = true;
 
+  // A-B 区间循环（null=未启用）：A、B 用字幕时间，回跳时换算回播放时间
+  AbRange? _ab;
+  int _abRepeat = 0; // 0=无限；>0=播满 N 次自动退出
+  int _abDone = 0;
+  bool _audioOnly = false; // 藏画面只听
+  bool _sentenceSaved = false;
+  int _lastSaveMs = 0; // 断点节流：每 5 秒写一次
+
   bool _recording = false;
   String? _recPath;
 
@@ -70,6 +79,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subOffsetMs = widget.item.subOffsetMs;
     _subPos = AppSettings.subtitlePosition;
     _init();
+    _loadSavedFlag();
   }
 
   Future<void> _init() async {
@@ -99,18 +109,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
       c.addListener(_onVideoState);
       _video = c;
       _dur = c.value.duration;
-      if (widget.item.lastPosMs > 0 && widget.item.lastPosMs < _dur.inMilliseconds) {
-        await c.seekTo(Duration(milliseconds: widget.item.lastPosMs));
-        _pos = Duration(milliseconds: widget.item.lastPosMs);
+      final resume = resumePositionMs(widget.item.lastPosMs, _dur.inMilliseconds);
+      if (resume > 0) {
+        await c.seekTo(Duration(milliseconds: resume));
+        _pos = Duration(milliseconds: resume);
       }
     } else {
       final a = AudioPlayer();
       await a.setFilePath(widget.item.mediaPath);
       _audio = a;
       _dur = a.duration ?? Duration.zero;
-      if (widget.item.lastPosMs > 0 && widget.item.lastPosMs < _dur.inMilliseconds) {
-        await a.seek(Duration(milliseconds: widget.item.lastPosMs));
-        _pos = Duration(milliseconds: widget.item.lastPosMs);
+      final resume = resumePositionMs(widget.item.lastPosMs, _dur.inMilliseconds);
+      if (resume > 0) {
+        await a.seek(Duration(milliseconds: resume));
+        _pos = Duration(milliseconds: resume);
       }
     }
   }
@@ -170,6 +182,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     _maybeCountTime(playing);
+    _maybeSavePosition(pos);
+
+    // A-B 区间循环：播到 B 回 A；限遍数时到数自动退出
+    if (_ab != null && _subs.isNotEmpty) {
+      if (shouldLoopBackAb(
+          posMs: pos.inMilliseconds, range: _ab!, subOffsetMs: _subOffsetMs)) {
+        if (_abRepeat > 0) {
+          _abDone++;
+          if (_abDone >= _abRepeat) {
+            _ab = null;
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('A-B 循环已播满设定遍数')));
+            }
+          }
+        }
+        _seek(Duration(milliseconds: _ab!.aMs + _subOffsetMs));
+        return;
+      }
+    }
 
     // 字幕定位：应用偏移后二分查找（精确，不会错位跳行）
     int cur = _cur;
@@ -178,8 +210,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       cur = _findSubIndex(shifted);
     }
 
-    // 循环单句：到句尾且未超出下一句起点太多，回到本句开头
-    if (_loop && _subs.isNotEmpty) {
+    // 循环单句：到句尾且未超出下一句起点太多，回到本句开头（A-B 优先）
+    if (_loop && _ab == null && _subs.isNotEmpty) {
       final line = _subs[cur];
       final shifted = pos + Duration(milliseconds: -_subOffsetMs);
       if (shifted > line.end && shifted < line.end + const Duration(seconds: 3)) {
@@ -246,6 +278,89 @@ class _PlayerScreenState extends State<PlayerScreen> {
         SnackBar(content: Text('已对齐：字幕偏移 ${(_subOffsetMs / 1000).toStringAsFixed(2)} 秒')),
       );
     }
+  }
+
+  /// 断点续学：每 5 秒写一次盘，退出时再写一次（见 dispose）
+  void _maybeSavePosition(Duration pos) {
+    final ms = pos.inMilliseconds;
+    if (ms - _lastSaveMs < 5000) return;
+    _lastSaveMs = ms;
+    if (widget.item.id != null) {
+      AppDb.instance.updateMaterialPos(widget.item.id!, ms);
+    }
+  }
+
+  Future<void> _savePositionNow() async {
+    final id = widget.item.id;
+    if (id == null) return;
+    try {
+      await AppDb.instance.updateMaterialPos(id, _pos.inMilliseconds);
+    } catch (_) {}
+  }
+
+  Future<void> _loadSavedFlag() async {
+    final id = widget.item.id;
+    if (id == null || _subs.isEmpty) return;
+    final saved = await AppDb.instance.isSentenceSaved(id, _cur);
+    if (mounted) setState(() => _sentenceSaved = saved);
+  }
+
+  /// 收藏当前句：同资料同句唯一；再次点取消收藏
+  Future<void> _toggleSaveSentence() async {
+    final id = widget.item.id;
+    if (id == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('资料库条目未入库，无法收藏')));
+      }
+      return;
+    }
+    if (_subs.isEmpty) return;
+    final line = _subs[_cur];
+    if (_sentenceSaved) {
+      final rows = await AppDb.instance.listSentences(materialId: id);
+      for (final s in rows) {
+        if (s.lineIndex == _cur) {
+          await AppDb.instance.deleteSentence(s.id!);
+          break;
+        }
+      }
+    } else {
+      await AppDb.instance.saveSentence(SavedSentence(
+        materialId: id,
+        lineIndex: _cur,
+        text: line.text,
+        translation: line.translation ?? '',
+        timeMs: line.start.inMilliseconds,
+      ));
+    }
+    if (mounted) {
+      setState(() => _sentenceSaved = !_sentenceSaved);
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_sentenceSaved ? '已收藏难句，可到复习页练习' : '已取消收藏')));
+    }
+  }
+
+  /// 设置 A-B 区间：A=当前句起点，B=当前句后第 3 句结尾（不足则到片尾）
+  void _setAbHere() {
+    if (_subs.isEmpty) return;
+    final a = _subs[_cur].start.inMilliseconds;
+    final bIdx = (_cur + 3).clamp(0, _subs.length - 1);
+    final range = normalizeAbRange(a, _subs[bIdx].end.inMilliseconds, _dur.inMilliseconds);
+    setState(() {
+      _ab = range;
+      _abDone = 0;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('A-B 循环：${formatSeconds(range.aMs ~/ 1000)} → '
+            '${formatSeconds(range.bMs ~/ 1000)}（点「循环×」调遍数）')));
+  }
+
+  /// 切换循环遍数：0(无限) → 3 → 5 → 10 → 0
+  void _cycleAbRepeat() {
+    const options = [0, 3, 5, 10];
+    final i = options.indexOf(_abRepeat);
+    setState(() => _abRepeat = options[(i + 1) % options.length]);
   }
 
   void _maybeCountTime(bool playing) {
@@ -580,6 +695,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 onPressed: _cycleSubPos,
                               ),
                               ActionChip(
+                                avatar: Icon(Icons.repeat,
+                                    size: 18, color: _ab != null ? cs.primary : null),
+                                label: Text(_ab == null
+                                    ? 'A-B循环'
+                                    : 'A-B ${_abRepeat == 0 ? "∞" : _abRepeat}遍'),
+                                onPressed: _subs.isEmpty ? null : _setAbHere,
+                              ),
+                              if (_ab != null)
+                                ActionChip(
+                                  avatar: const Icon(Icons.numbers, size: 18),
+                                  label: const Text('循环遍数'),
+                                  onPressed: _cycleAbRepeat,
+                                ),
+                              if (isVideo)
+                                ActionChip(
+                                  avatar: Icon(
+                                      _audioOnly ? Icons.visibility_off : Icons.headphones,
+                                      size: 18),
+                                  label: Text(_audioOnly ? '显示画面' : '只听'),
+                                  onPressed: () => setState(() => _audioOnly = !_audioOnly),
+                                ),
+                              ActionChip(
+                                avatar: Icon(
+                                    _sentenceSaved ? Icons.bookmark : Icons.bookmark_border,
+                                    size: 18,
+                                    color: _sentenceSaved ? cs.primary : null),
+                                label: Text(_sentenceSaved ? '已收难句' : '收藏难句'),
+                                onPressed: _subs.isEmpty ? null : _toggleSaveSentence,
+                              ),
+                              ActionChip(
                                 avatar: const Icon(Icons.auto_awesome, size: 18),
                                 label: const Text('AI 句解'),
                                 onPressed: _subs.isEmpty ? null : _explainCurrent,
@@ -649,7 +794,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              VideoPlayer(_video!),
+              // 只听模式：画面完全藏掉，但视频继续解码播声音
+              if (_audioOnly)
+                const ColoredBox(color: Colors.black)
+              else
+                VideoPlayer(_video!),
               // 字幕浮层：位置可选上/中/下
               _subtitleOverlay(15),
               // 画面底部渐变 + 时间
@@ -897,6 +1046,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 label: Text('字幕${AppSettings.subtitlePositionLabel(_subPos)}',
                     style: const TextStyle(color: Colors.white, fontSize: 12)),
               ),
+              TextButton.icon(
+                onPressed: _subs.isEmpty ? null : _setAbHere,
+                icon: const Icon(Icons.repeat, size: 18, color: Colors.white),
+                label: Text(_ab == null ? 'A-B' : (_abRepeat == 0 ? '∞' : '${_abRepeat}遍'),
+                    style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ),
+              TextButton.icon(
+                onPressed: _toggleSaveSentence,
+                icon: Icon(_sentenceSaved ? Icons.bookmark : Icons.bookmark_border,
+                    size: 18, color: Colors.white),
+                label: Text(_sentenceSaved ? '已收句' : '收句',
+                    style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ),
               _fsIcon(Icons.fullscreen_exit, '退出全屏', _toggleFullscreen),
             ],
           ),
@@ -1048,7 +1210,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       }
                       return GestureDetector(
                         onTap: () => showWordSheet(context,
-                            word: t, sentence: line.text, materialId: widget.item.id),
+                            word: t,
+                            sentence: line.text,
+                            materialId: widget.item.id,
+                            translation: line.translation ?? '',
+                            timeMs: line.start.inMilliseconds),
                         child: Text(
                           t,
                           style: TextStyle(

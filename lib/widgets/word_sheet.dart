@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ai.dart';
 import '../db.dart';
 import '../dict.dart';
+import '../learning.dart';
 import '../models.dart';
 import '../online_dict.dart';
 import '../tts_service.dart';
@@ -13,12 +14,19 @@ Future<void> showWordSheet(
   required String word,
   required String sentence,
   int? materialId,
+  String translation = '',
+  int timeMs = 0,
 }) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _WordSheet(word: word, sentence: sentence, materialId: materialId),
+    builder: (_) => _WordSheet(
+        word: word,
+        sentence: sentence,
+        materialId: materialId,
+        translation: translation,
+        timeMs: timeMs),
   );
 }
 
@@ -26,7 +34,15 @@ class _WordSheet extends StatefulWidget {
   final String word;
   final String sentence;
   final int? materialId;
-  const _WordSheet({required this.word, required this.sentence, this.materialId});
+  final String translation;
+  final int timeMs;
+  const _WordSheet({
+    required this.word,
+    required this.sentence,
+    this.materialId,
+    this.translation = '',
+    this.timeMs = 0,
+  });
 
   @override
   State<_WordSheet> createState() => _WordSheetState();
@@ -76,7 +92,13 @@ class _WordSheetState extends State<_WordSheet> {
       word: w,
       phonetic: _entry?.phonetic ?? '',
       meaning: (_entry?.primaryMeaning ?? _aiText ?? _entry?.translation ?? '').trim(),
-      context: widget.sentence,
+      context: formatWordContext(
+        sentence: widget.sentence,
+        translation: widget.translation,
+        timeMs: widget.timeMs,
+      ),
+      contextTranslation: widget.translation,
+      timeMs: widget.timeMs,
       materialId: widget.materialId,
       createdAt: DateTime.now().millisecondsSinceEpoch,
       dueMs: DateTime.now().millisecondsSinceEpoch,

@@ -64,6 +64,8 @@ class WordCard {
   String phonetic;
   String meaning;
   String context;
+  String contextTranslation; // 原句中文翻译（语境化复习）
+  int timeMs; // 原句在资料中的位置（回原片听）
   int? materialId;
   int createdAt;
   int dueMs;
@@ -78,6 +80,8 @@ class WordCard {
     this.phonetic = '',
     this.meaning = '',
     this.context = '',
+    this.contextTranslation = '',
+    this.timeMs = 0,
     this.materialId,
     this.createdAt = 0,
     this.dueMs = 0,
@@ -95,6 +99,8 @@ class WordCard {
         'phonetic': phonetic,
         'meaning': meaning,
         'context': context,
+        'context_translation': contextTranslation,
+        'time_ms': timeMs,
         'material_id': materialId,
         'created_at': createdAt,
         'due_ms': dueMs,
@@ -110,6 +116,8 @@ class WordCard {
         phonetic: (m['phonetic'] ?? '') as String,
         meaning: (m['meaning'] ?? '') as String,
         context: (m['context'] ?? '') as String,
+        contextTranslation: (m['context_translation'] ?? '') as String,
+        timeMs: (m['time_ms'] ?? 0) as int,
         materialId: m['material_id'] as int?,
         createdAt: (m['created_at'] ?? 0) as int,
         dueMs: (m['due_ms'] ?? 0) as int,
@@ -117,6 +125,47 @@ class WordCard {
         difficulty: ((m['difficulty'] ?? 5) as num).toDouble(),
         reps: (m['reps'] ?? 0) as int,
         lapses: (m['lapses'] ?? 0) as int,
+      );
+}
+
+/// 难句收藏：保留原句、翻译与时间，可跳回原句反复练
+class SavedSentence {
+  int? id;
+  int materialId;
+  int lineIndex;
+  String text;
+  String translation;
+  int timeMs;
+  int createdAt;
+
+  SavedSentence({
+    this.id,
+    required this.materialId,
+    required this.lineIndex,
+    required this.text,
+    this.translation = '',
+    this.timeMs = 0,
+    int? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  Map<String, dynamic> toMap() => {
+        if (id != null) 'id': id,
+        'material_id': materialId,
+        'line_index': lineIndex,
+        'text': text,
+        'translation': translation,
+        'time_ms': timeMs,
+        'created_at': createdAt,
+      };
+
+  factory SavedSentence.fromMap(Map<String, dynamic> m) => SavedSentence(
+        id: m['id'] as int?,
+        materialId: (m['material_id'] ?? 0) as int,
+        lineIndex: (m['line_index'] ?? 0) as int,
+        text: (m['text'] ?? '') as String,
+        translation: (m['translation'] ?? '') as String,
+        timeMs: (m['time_ms'] ?? 0) as int,
+        createdAt: (m['created_at'] ?? 0) as int,
       );
 }
 

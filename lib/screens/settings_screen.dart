@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../db.dart';
 import '../dict.dart';
+import '../export.dart';
 import '../settings.dart';
 import 'dict_screen.dart';
 import 'dict_sources_screen.dart';
@@ -83,6 +84,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
             '已保存 ${(data['words'] as List).length} 个生词、${(data['daily_stats'] as List).length} 天记录\n\n路径：\n${f.path}',
             style: const TextStyle(fontSize: 13, height: 1.5),
           ),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('好'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导出失败：$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 导出 CSV：写到外部存储目录，复刻备份的落盘路径策略
+  Future<void> _exportCsv(bool sentences) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final csv = sentences ? await buildSentencesCsv() : await buildWordsCsv();
+      Directory dir;
+      try {
+        dir = (await getExternalStorageDirectory())!;
+      } catch (_) {
+        dir = await getApplicationDocumentsDirectory();
+      }
+      final name = exportFileName(sentences ? '难句' : '生词', DateTime.now());
+      final f = File(p.join(dir.path, name));
+      await writeExport(f.path, csv);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: Text('${sentences ? '难句' : '生词'}已导出'),
+          content: SelectableText('CSV（带 BOM，Excel 直接打开不乱码）：\n${f.path}',
+              style: const TextStyle(fontSize: 13, height: 1.5)),
           actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('好'))],
         ),
       );
@@ -251,8 +284,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text('备份包含生词本和学习统计；视频/音频/字幕文件不打包（体积大）。',
+          Text('备份包含生词本、难句和学习统计；视频/音频/字幕文件不打包（体积大）。',
               style: TextStyle(fontSize: 12, color: cs.outline)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _exportCsv(false),
+                  icon: const Icon(Icons.table_view_outlined),
+                  label: const Text('导出生词 CSV'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _exportCsv(true),
+                  icon: const Icon(Icons.format_quote),
+                  label: const Text('导出难句 CSV'),
+                ),
+              ),
+            ],
+          ),
 
           const SizedBox(height: 20),
           _header('离线词库', cs),

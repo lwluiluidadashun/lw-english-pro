@@ -19,7 +19,7 @@ class AppDb {
     final dir = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dir, 'engpro.db'),
-      version: 3,
+      version: 4,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE materials(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -29,6 +29,7 @@ class AppDb {
         await d.execute('''CREATE TABLE words(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           word TEXT, phonetic TEXT, meaning TEXT, context TEXT,
+          context_translation TEXT DEFAULT '', time_ms INTEGER DEFAULT 0,
           material_id INTEGER, created_at INTEGER, due_ms INTEGER,
           stability REAL DEFAULT 0, difficulty REAL DEFAULT 5,
           reps INTEGER DEFAULT 0, lapses INTEGER DEFAULT 0)''');
@@ -39,6 +40,12 @@ class AppDb {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           material_id INTEGER, line_index INTEGER, payload TEXT,
           source TEXT, updated_at INTEGER,
+          UNIQUE(material_id, line_index))''');
+        await d.execute('''CREATE TABLE saved_sentences(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          material_id INTEGER, line_index INTEGER, text TEXT,
+          translation TEXT DEFAULT '', time_ms INTEGER DEFAULT 0,
+          created_at INTEGER,
           UNIQUE(material_id, line_index))''');
       },
       onUpgrade: (d, from, to) async {
@@ -55,6 +62,22 @@ class AppDb {
               source TEXT, updated_at INTEGER,
               UNIQUE(material_id, line_index))''');
           } catch (_) {}
+        }
+        if (from < 4) {
+          for (final sql in [
+            "ALTER TABLE words ADD COLUMN context_translation TEXT DEFAULT ''",
+            'ALTER TABLE words ADD COLUMN time_ms INTEGER DEFAULT 0',
+            '''CREATE TABLE saved_sentences(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              material_id INTEGER, line_index INTEGER, text TEXT,
+              translation TEXT DEFAULT '', time_ms INTEGER DEFAULT 0,
+              created_at INTEGER,
+              UNIQUE(material_id, line_index))''',
+          ]) {
+            try {
+              await d.execute(sql);
+            } catch (_) {}
+          }
         }
       },
     );
@@ -200,6 +223,44 @@ class AppDb {
     await d.delete('words', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---------- saved sentences（难句收藏） ----------
+  Future<List<SavedSentence>> listSentences({int? materialId}) async {
+    final d = await db;
+    final rows = await d.query('saved_sentences',
+        where: materialId == null ? null : 'material_id = ?',
+        whereArgs: materialId == null ? null : [materialId],
+        orderBy: 'created_at DESC');
+    return rows.map(SavedSentence.fromMap).toList();
+  }
+
+  Future<bool> isSentenceSaved(int materialId, int lineIndex) async {
+    final d = await db;
+    final rows = await d.query('saved_sentences',
+        where: 'material_id = ? AND line_index = ?',
+        whereArgs: [materialId, lineIndex], limit: 1);
+    return rows.isNotEmpty;
+  }
+
+  /// 收藏难句；同资料同句只保留一条，重复调用只更新文本与翻译
+  Future<void> saveSentence(SavedSentence s) async {
+    final d = await db;
+    await d.insert('saved_sentences', s.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteSentence(int id) async {
+    final d = await db;
+    await d.delete('saved_sentences', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// 把词的语境补上翻译与时间点（查词时可能先存词、后加载翻译）
+  Future<void> updateWordContext(int id, String translation, int timeMs) async {
+    final d = await db;
+    await d.update('words',
+        {'context_translation': translation, 'time_ms': timeMs},
+        where: 'id = ?', whereArgs: [id]);
+  }
+
   // ---------- daily stats ----------
   Future<DailyStat> getStat(String date) async {
     final d = await db;
@@ -236,13 +297,15 @@ class AppDb {
     final materials = await d.query('materials');
     final words = await d.query('words');
     final stats = await d.query('daily_stats');
+    final sentences = await d.query('saved_sentences');
     return {
       'app': 'engpro',
-      'version': 1,
+      'version': 2,
       'exported_at': DateTime.now().toIso8601String(),
       'materials': materials,
       'words': words,
       'daily_stats': stats,
+      'saved_sentences': sentences,
     };
   }
 
@@ -279,6 +342,17 @@ class AppDb {
           }, where: 'date = ?', whereArgs: [m['date']]);
         }
         stats++;
+      }
+      final ss2 = (data['saved_sentences'] as List?) ?? [];
+      for (final s in ss2) {
+        final m = (s as Map).cast<String, dynamic>();
+        final ex = await txn.query('saved_sentences',
+            where: 'material_id = ? AND line_index = ?',
+            whereArgs: [m['material_id'], m['line_index']]);
+        if (ex.isEmpty) {
+          final row = Map<String, dynamic>.from(m)..remove('id');
+          await txn.insert('saved_sentences', row);
+        }
       }
       final ms = (data['materials'] as List?) ?? [];
       materials = ms.length;
