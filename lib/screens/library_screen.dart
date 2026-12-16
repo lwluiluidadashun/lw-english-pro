@@ -11,6 +11,7 @@ import '../models.dart';
 import '../srt.dart';
 import '../download_service.dart';
 import '../subtitle_service.dart';
+import '../thumbnail.dart';
 import '../thumbnail_service.dart';
 import '../auto_subtitle.dart';
 import '../widgets/link_import_sheet.dart';
@@ -31,6 +32,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final Map<String, int> _subCountCache = {};
   // 视频封面缓存：只做一次抽帧，列表滚动时直接读文件
   final Map<int, String> _thumbCache = {};
+  // 正在补抽封面的条目：防止 _reload 被反复调用时对同一视频重复起 ffmpeg
+  final Set<int> _thumbPending = {};
 
   @override
   void initState() {
@@ -57,6 +60,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       _items = list;
       _loading = false;
     });
+    // 覆盖安装前已有的老视频从没抽过帧，进资料库时按缺封面清单串行补齐。
+    // 不 await：ffmpeg 抽帧是异步的，不阻塞列表刷新。
+    _backfillThumbs(list);
   }
 
   Future<void> _import(bool video) async {
@@ -201,6 +207,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> _generateThumb(int materialId, String mediaPath) async {
     final path = await ThumbnailService.ensureThumbnail(materialId, mediaPath);
     if (path != null && mounted) setState(() => _thumbCache[materialId] = path);
+  }
+
+  /// 补抽历史条目的封面：串行、去重、只处理本地视频。
+  /// 是否该补由纯函数 needsThumbBackfill 判定；网络流/音频/文件不存在
+  /// 会由 ensureThumbnail 内部守卫静默跳过，不影响主流程。
+  Future<void> _backfillThumbs(List<MaterialItem> list) async {
+    for (final m in list) {
+      final id = m.id;
+      if (!needsThumbBackfill(
+        kind: m.kind,
+        id: id,
+        hasCached: id != null && _thumbCache.containsKey(id),
+        pending: id != null && _thumbPending.contains(id),
+      )) {
+        continue;
+      }
+      _thumbPending.add(id!);
+      try {
+        await _generateThumb(id, m.mediaPath);
+      } finally {
+        _thumbPending.remove(id);
+      }
+    }
   }
 
   Future<void> _autoSubtitle(MaterialItem m) async {

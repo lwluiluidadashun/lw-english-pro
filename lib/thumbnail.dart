@@ -19,3 +19,20 @@ int thumbTimeMs(int durationMs) {
 /// 缩略图缓存路径：约定为文档目录下 `thumbs/id.jpg`，不新增数据库列。
 String thumbnailPathFor(String docsPath, int materialId) =>
     '$docsPath/thumbs/$materialId.jpg';
+
+/// 是否需要在「进资料库」时补抽封面。
+///
+/// 封面原本只在新增入口（导入 / 链接下载）生成，覆盖安装前已存在的
+/// 老视频永远拿不到封面。这里把「哪类条目该补」收成一处判定：
+/// 只补有 id 的本地视频，已有缓存或正在抽取中的一律跳过，避免重复起 ffmpeg。
+bool needsThumbBackfill({
+  required String kind,
+  required int? id,
+  required bool hasCached,
+  required bool pending,
+}) {
+  if (kind != 'video') return false;
+  if (id == null) return false;
+  if (hasCached) return false;
+  return !pending;
+}
