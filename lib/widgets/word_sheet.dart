@@ -5,6 +5,7 @@ import '../dict.dart';
 import '../learning.dart';
 import '../models.dart';
 import '../online_dict.dart';
+import '../online_tts.dart';
 import '../tts_service.dart';
 import 'dict_sources_sheet.dart';
 
@@ -174,30 +175,30 @@ class _WordSheetState extends State<_WordSheet> {
         child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary)),
       );
 
-  /// 英音 / 美音 发音按钮
+  /// 英音 / 美音 发音按钮：联网用有道真人录音（英美真的不同），断网降级系统 TTS。
+  /// 点完用 snackbar 如实告知这次用的是哪个音源，不把降级冒充真人音。
   Widget _accentButton(TtsAccent accent) {
     final cs = Theme.of(context).colorScheme;
-    return FutureBuilder<String?>(
-      future: TtsService.voiceName(accent),
-      initialData: null,
-      builder: (context, snap) {
-        final voice = snap.data;
-        final tip = voice != null && voice.isNotEmpty
-            ? '${accent.label}发音 · 本机语音：$voice'
-            : '${accent.label}：本机未安装 ${accent.locale} 语音包，可能与另一口音听起来一样。\n可在手机「设置 → 系统 → 语言和输入 → 文字转语音」下载英语（英国/美国）语音。';
-        return Tooltip(
-          message: tip,
-          child: TextButton.icon(
-            onPressed: () => TtsService.speakWith(widget.word, accent),
-            icon: Icon(voice == null ? Icons.volume_up_outlined : Icons.volume_up, size: 18),
-            label: Text(accent.label, style: TextStyle(fontSize: 12, color: cs.primary)),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-          ),
-        );
-      },
+    return Tooltip(
+      message: '${accent.label}发音：联网时用有道真人录音（英美口音不同）；断网时自动用手机系统语音。',
+      child: TextButton.icon(
+        onPressed: () async {
+          final source = await OnlineTts.pronounce(widget.word, accent);
+          if (!mounted) return;
+          final msg = source == PronounceSource.youdao
+              ? '${accent.label} · 有道真人发音'
+              : '${accent.label} · 系统语音（未联网，英美可能同音）';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+          );
+        },
+        icon: const Icon(Icons.volume_up, size: 18),
+        label: Text(accent.label, style: TextStyle(fontSize: 12, color: cs.primary)),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+      ),
     );
   }
 
@@ -266,18 +267,19 @@ class _WordSheetState extends State<_WordSheet> {
                     child: Text('/${e.phonetic}/', style: dt.bodyMedium?.copyWith(color: cs.primary)),
                   ),
                 FutureBuilder<bool>(
-                  future: TtsService.hasAccentVoice(TtsAccent.uk),
+                  future: OnlineTts.available(),
                   initialData: true,
                   builder: (context, snap) {
                     if (snap.data != false) return const SizedBox.shrink();
+                    // 探测到有道不可用：真人音用不了，按钮只能用系统音；如实说明并给系统 TTS 入口
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '本机未装英音语音包，英美按钮可能同声。点下面按钮下载「英语（英国）」语音后即可分开。',
-                            style: dt.bodySmall?.copyWith(color: cs.error, height: 1.4),
+                            '当前未联网，英美按钮走手机系统语音——本机若没装英音包，两个口音可能听起来一样。联网后会自动改用有道真人发音，英美差别明显。',
+                            style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.4),
                           ),
                           const SizedBox(height: 4),
                           OutlinedButton.icon(
