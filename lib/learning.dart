@@ -97,6 +97,86 @@ String formatSeconds(int seconds) {
   return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// A-B 满遍数 tick 的判定：返回是否回跳、是否刚播满、回跳目标。
+/// 满遍数时刻意把 seekToMs 置 null——调用方据此不再执行 _seek，
+/// 根治「先 _ab=null 再 _ab!.aMs」的必现空断言。
+typedef AbTickDecision = ({bool shouldLoop, bool finished, int? seekToMs});
+
+AbTickDecision abTickDecision({
+  required int posMs,
+  required int aMs,
+  required int bMs,
+  required int subOffsetMs,
+  required int repeat,
+  required int done,
+}) {
+  final shouldLoop = shouldLoopBackAb(
+    posMs: posMs,
+    range: AbRange(aMs, bMs),
+    subOffsetMs: subOffsetMs,
+  );
+  if (!shouldLoop) return (shouldLoop: false, finished: false, seekToMs: null);
+  final finished = repeat > 0 && done + 1 >= repeat;
+  return (
+    shouldLoop: true,
+    finished: finished,
+    seekToMs: finished ? null : aMs + subOffsetMs,
+  );
+}
+
+/// 收藏切换决策：找不到对应行时保持原状态，绝不「静默说谎」。
+enum SavedToggleAction { save, delete, noop }
+
+typedef SavedToggleDecision = ({
+  SavedToggleAction action,
+  bool newFlag,
+  String message,
+});
+
+SavedToggleDecision toggleSavedDecision({
+  required bool saved,
+  required Iterable<int> lineIndexes,
+  required int curIndex,
+}) {
+  if (!saved) {
+    return (
+      action: SavedToggleAction.save,
+      newFlag: true,
+      message: '已收藏难句，可到复习页练习',
+    );
+  }
+  if (lineIndexes.contains(curIndex)) {
+    return (
+      action: SavedToggleAction.delete,
+      newFlag: false,
+      message: '已取消收藏',
+    );
+  }
+  return (
+    action: SavedToggleAction.noop,
+    newFlag: true,
+    message: '未找到对应的已收藏句子，状态保持不变',
+  );
+}
+
+/// 自动对齐用绝对偏移，重复点击不会累加。
+int absoluteAlignOffset({required int posMs, required int lineStartMs}) =>
+    posMs - lineStartMs;
+
+/// 弹窗期间播放继续，译文必须写回打开弹窗时快照的那一句。
+int stableExplainIndex({
+  required int openIndex,
+  required int currentIndex,
+  required int length,
+}) {
+  if (length <= 0) return 0;
+  final i = openIndex >= 0 && openIndex < length ? openIndex : currentIndex;
+  return i >= 0 && i < length ? i : 0;
+}
+
+/// 断点节流：用绝对差，往回拖之后仍能继续写盘。
+bool shouldSavePosition(int ms, int lastMs) => (ms - lastMs).abs() >= 5000;
+
 /// 让第 [index] 行落在列表视口正中的滚动偏移。
 /// 列表行高可能不均，这里用估算行高，够用且不会因测量抖动反复跳。
 /// 首尾和短列表都夹在合法范围内，避免 animateTo 抛 RangeError。

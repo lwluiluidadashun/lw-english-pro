@@ -228,6 +228,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 4),
+            child: Text(
+              '当前密钥：${AppSettings.maskApiKey(AppSettings.aiApiKey)}（本机保存，建议用专属小额度 Key）',
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+          ),
           const SizedBox(height: 10),
           TextField(
             controller: _model,

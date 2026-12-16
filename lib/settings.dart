@@ -27,6 +27,14 @@ class AppSettings {
 
   static String get aiBaseUrl => _p?.getString('ai_base_url') ?? '';
   static String get aiApiKey => _p?.getString('ai_api_key') ?? '';
+
+  /// 设置页展示用：只露头尾，中间打码，避免肩窥泄露完整 Key。
+  static String maskApiKey(String key) {
+    if (key.isEmpty || key.length <= 6) return key;
+    final head = key.substring(0, 4);
+    final tail = key.substring(key.length - 4);
+    return '$head••••••••$tail';
+  }
   static String get aiModel => _p?.getString('ai_model') ?? '';
   static bool get aiConfigured => aiBaseUrl.isNotEmpty && aiApiKey.isNotEmpty && aiModel.isNotEmpty;
 

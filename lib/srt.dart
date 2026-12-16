@@ -33,12 +33,43 @@ List<SubtitleLine> parseSubtitles(String raw) {
 
     final start = parse(1, 2, 3, 4);
     final end = parse(5, 6, 7, 8);
-    var text = lines.sublist(ti + 1).join(' ');
-    text = text.replaceAll(RegExp(r'<[^>]+>'), '');
-    text = text.replaceAll(RegExp(r'\{\\[^}]+\}'), '');
-    text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    var rawLines = lines.sublist(ti + 1)
+        .map((l) => l.replaceAll(RegExp(r'<[^>]+>'), '')
+                      .replaceAll(RegExp(r'\{\\[^}]+\}'), '')
+                      .replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    if (rawLines.isEmpty) continue;
+
+    // 双语字幕：块内 ≥2 行，且从第二行起出现 CJK 时拆成原文 + 译文。
+    // 只在「前一行非 CJK、后一行含 CJK」时拆，避免把两行英文误当双语。
+    String? translation;
+    var textLines = <String>[];
+    var transLines = <String>[];
+    final cjk = RegExp(r'[\u4e00-\u9fff]');
+    var splitAt = -1;
+    for (var i = 1; i < rawLines.length; i++) {
+      if (!cjk.hasMatch(rawLines[i - 1]) && cjk.hasMatch(rawLines[i])) {
+        splitAt = i;
+        break;
+      }
+    }
+    if (splitAt > 0) {
+      textLines = rawLines.sublist(0, splitAt);
+      transLines = rawLines.sublist(splitAt);
+      translation = transLines.join(' ');
+    } else {
+      textLines = rawLines;
+    }
+    final text = textLines.join(' ').trim();
     if (text.isEmpty) continue;
-    out.add(SubtitleLine(index: out.length, start: start, end: end, text: text));
+    out.add(SubtitleLine(
+      index: out.length,
+      start: start,
+      end: end,
+      text: text,
+      translation: translation,
+    ));
   }
   return out;
 }

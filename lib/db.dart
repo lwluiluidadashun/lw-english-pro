@@ -2,6 +2,90 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'models.dart';
 
+/// 备份载荷组装（纯函数，便于断言 analyses 与 version 必存在）。
+Map<String, dynamic> buildBackupPayload({
+  required Iterable materials,
+  required Iterable words,
+  required Iterable stats,
+  required Iterable sentences,
+  required Iterable analyses,
+  required DateTime now,
+}) => {
+  'app': 'engpro',
+  'version': 3,
+  'exported_at': now.toIso8601String(),
+  'materials': materials.toList(),
+  'words': words.toList(),
+  'daily_stats': stats.toList(),
+  'saved_sentences': sentences.toList(),
+  'analyses': analyses.toList(),
+};
+
+/// 导入材料计划：按 media_path 去重，返回真正要插入的行与报告数。
+/// 关键是 idMap：备份材料的旧 id → 恢复后库里的真实 id。
+/// 备份若有 id 空洞（删过资料）或合并进已有库，子表必须按此映射改写，
+/// 否则生词/句解/收藏会张冠李戴或变成孤儿。
+typedef MaterialImportPlan = ({
+  List<Map<String, dynamic>> inserted,
+  List<Map<String, dynamic>> skipped,
+  Map<int, int> idMap,
+  int reportedCount,
+});
+
+MaterialImportPlan planMaterialImport({
+  required Map<String, int> existing,
+  required Iterable<Map<String, dynamic>> incoming,
+  int nextId = 1,
+}) {
+  final inserted = <Map<String, dynamic>>[];
+  final skipped = <Map<String, dynamic>>[];
+  final idMap = <int, int>{};
+  var cursor = nextId;
+  for (final m in incoming) {
+    final key = (m['media_path'] ?? '').toString();
+    final oldId = (m['id'] as num?)?.toInt();
+    if (key.isNotEmpty && existing.containsKey(key)) {
+      skipped.add(m);
+      if (oldId != null) idMap[oldId] = existing[key]!;
+      continue;
+    }
+    final row = Map<String, dynamic>.from(m);
+    final newId = cursor++;
+    row['id'] = newId; // 显式写入新 id，保证 idMap 与库中实际 id 一致
+    inserted.add(row);
+    if (oldId != null) idMap[oldId] = newId;
+  }
+  return (
+    inserted: inserted,
+    skipped: skipped,
+    idMap: idMap,
+    reportedCount: inserted.length,
+  );
+}
+
+/// 子表记录的 material_id 按 idMap 改写。
+/// 映射不到（原资料已不在备份里）则返回 null，让调用方跳过，
+/// 绝不保留可能指向别人资料的旧 id。
+Map<String, dynamic>? remapBackupChildRow(
+  Map<String, dynamic> row,
+  Map<int, int> idMap,
+) {
+  final raw = row['material_id'];
+  if (raw == null) return row; // 非资料关联记录（如通用生词）原样保留
+  final oldId = (raw as num).toInt();
+  final newId = idMap[oldId];
+  if (newId == null) return null;
+  final out = Map<String, dynamic>.from(row)..['material_id'] = newId;
+  return out;
+}
+
+/// 删除资料时必须级联清理的子表。
+List<String> cascadeDeleteTablesFor(int materialId) =>
+    materialId > 0 ? ['words', 'analyses', 'saved_sentences'] : const [];
+
+List<int> cascadeDeleteWhereArgs(int materialId) =>
+    materialId > 0 ? [materialId] : const [];
+
 String todayStr([DateTime? d]) {
   final t = d ?? DateTime.now();
   final m = t.month.toString().padLeft(2, '0');
@@ -98,7 +182,12 @@ class AppDb {
 
   Future<void> deleteMaterial(int id) async {
     final d = await db;
-    await d.delete('materials', where: 'id = ?', whereArgs: [id]);
+    await d.transaction((txn) async {
+      for (final table in cascadeDeleteTablesFor(id)) {
+        await txn.delete(table, where: 'material_id = ?', whereArgs: cascadeDeleteWhereArgs(id));
+      }
+      await txn.delete('materials', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   Future<void> updateMaterialPos(int id, int ms) async {
@@ -294,19 +383,14 @@ class AppDb {
   // ---------- backup ----------
   Future<Map<String, dynamic>> exportAll() async {
     final d = await db;
-    final materials = await d.query('materials');
-    final words = await d.query('words');
-    final stats = await d.query('daily_stats');
-    final sentences = await d.query('saved_sentences');
-    return {
-      'app': 'engpro',
-      'version': 2,
-      'exported_at': DateTime.now().toIso8601String(),
-      'materials': materials,
-      'words': words,
-      'daily_stats': stats,
-      'saved_sentences': sentences,
-    };
+    return buildBackupPayload(
+      materials: await d.query('materials'),
+      words: await d.query('words'),
+      stats: await d.query('daily_stats'),
+      sentences: await d.query('saved_sentences'),
+      analyses: await d.query('analyses'),
+      now: DateTime.now(),
+    );
   }
 
   Future<Map<String, int>> importAll(Map<String, dynamic> data, {bool merge = true}) async {
@@ -317,9 +401,34 @@ class AppDb {
         await txn.delete('words');
         await txn.delete('daily_stats');
       }
+      // ① 先建立材料 idMap：备份旧 id → 库中真实 id
+      final ms = (data['materials'] as List?) ?? [];
+      final existingRows = await txn.query('materials');
+      final existingKeys = <String, int>{
+        for (final r in existingRows) (r['media_path'] ?? '').toString(): (r['id'] as int?) ?? 0,
+      };
+      var maxId = 0;
+      for (final r in existingRows) {
+        final id = (r['id'] as num?)?.toInt() ?? 0;
+        if (id > maxId) maxId = id;
+      }
+      final plan = planMaterialImport(
+        existing: existingKeys,
+        incoming: ms.map((m) => (m as Map).cast<String, dynamic>()),
+        nextId: maxId + 1,
+      );
+      for (final m in plan.inserted) {
+        await txn.insert('materials', m); // 已带新 id，不再 remove
+      }
+      materials = plan.reportedCount;
+      final idMap = plan.idMap;
+
+      // ② 子表按 idMap 改写 material_id；映射不到的记录跳过，避免挂到别人资料上
       final ws = (data['words'] as List?) ?? [];
       for (final w in ws) {
-        final m = (w as Map).cast<String, dynamic>();
+        final raw = (w as Map).cast<String, dynamic>();
+        final m = remapBackupChildRow(raw, idMap);
+        if (m == null) continue;
         final existing = await txn.query('words', where: 'word = ?', whereArgs: [m['word']]);
         if (existing.isEmpty) {
           final row = Map<String, dynamic>.from(m)..remove('id');
@@ -343,19 +452,20 @@ class AppDb {
         }
         stats++;
       }
-      final ss2 = (data['saved_sentences'] as List?) ?? [];
-      for (final s in ss2) {
-        final m = (s as Map).cast<String, dynamic>();
-        final ex = await txn.query('saved_sentences',
-            where: 'material_id = ? AND line_index = ?',
-            whereArgs: [m['material_id'], m['line_index']]);
-        if (ex.isEmpty) {
-          final row = Map<String, dynamic>.from(m)..remove('id');
-          await txn.insert('saved_sentences', row);
+      for (final key in ['saved_sentences', 'analyses']) {
+        final rows = (data[key] as List?) ?? [];
+        for (final raw in rows) {
+          final m = remapBackupChildRow((raw as Map).cast<String, dynamic>(), idMap);
+          if (m == null) continue;
+          final ex = await txn.query(key,
+              where: 'material_id = ? AND line_index = ?',
+              whereArgs: [m['material_id'], m['line_index']]);
+          if (ex.isEmpty) {
+            final row = Map<String, dynamic>.from(m)..remove('id');
+            await txn.insert(key, row);
+          }
         }
       }
-      final ms = (data['materials'] as List?) ?? [];
-      materials = ms.length;
     });
     return {'words': words, 'stats': stats, 'materials': materials};
   }

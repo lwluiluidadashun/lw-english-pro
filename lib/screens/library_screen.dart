@@ -23,6 +23,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   List<MaterialItem> _items = [];
   bool _loading = true;
   bool _busy = false;
+  // 句数在 _reload 时一次性算好，避免列表每帧同步读整份 SRT 导致滚动卡顿
+  final Map<String, int> _subCountCache = {};
 
   @override
   void initState() {
@@ -33,6 +35,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> _reload() async {
     final list = await AppDb.instance.listMaterials();
     if (!mounted) return;
+    _subCountCache.clear();
+    for (final m in list) {
+      final key = m.srtPath ?? '';
+      if (key.isNotEmpty && !_subCountCache.containsKey(key)) {
+        _subCountCache[key] = _subtitleCount(key);
+      }
+    }
     setState(() {
       _items = list;
       _loading = false;
@@ -278,7 +287,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     separatorBuilder: (_, __) => const SizedBox(height: 4),
                     itemBuilder: (_, i) {
                       final m = _items[i];
-                      final subCount = _subtitleCount(m.srtPath);
+                      final subCount = m.srtPath == null ? 0 : (_subCountCache[m.srtPath] ?? 0);
                       return Card(
                         elevation: 0,
                         color: cs.surfaceContainerLow,

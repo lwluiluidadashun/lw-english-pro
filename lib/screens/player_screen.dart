@@ -84,12 +84,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subOffsetMs = widget.item.subOffsetMs;
     _subPos = AppSettings.subtitlePosition;
     _init();
-    _loadSavedFlag();
   }
 
   Future<void> _init() async {
     try {
       await _loadSubs();
+      await _loadSavedFlag(); // 字幕加载完成后再读，避免竞态导致 _subs 为空直接 return
       await _initMedia();
       _scrollToCurrent();
       _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
@@ -191,21 +191,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _maybeCountTime(playing);
     _maybeSavePosition(pos);
 
-    // A-B 区间循环：播到 B 回 A；限遍数时到数自动退出
+    // A-B 区间循环：播到 B 回 A；限遍数时到数自动退出。
+    // 满遍数时 seekToMs 为 null，绝不执行 _seek，根治 _ab 置空后的空断言崩溃。
     if (_ab != null && _subs.isNotEmpty) {
-      if (shouldLoopBackAb(
-          posMs: pos.inMilliseconds, range: _ab!, subOffsetMs: _subOffsetMs)) {
-        if (_abRepeat > 0) {
+      final d = abTickDecision(
+        posMs: pos.inMilliseconds,
+        aMs: _ab!.aMs,
+        bMs: _ab!.bMs,
+        subOffsetMs: _subOffsetMs,
+        repeat: _abRepeat,
+        done: _abDone,
+      );
+      if (d.shouldLoop) {
+        if (d.finished) {
           _abDone++;
-          if (_abDone >= _abRepeat) {
-            _ab = null;
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('A-B 循环已播满设定遍数')));
-            }
+          _ab = null;
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('A-B 循环已播满设定遍数')));
           }
+        } else {
+          if (_abRepeat > 0) _abDone++;
         }
-        _seek(Duration(milliseconds: _ab!.aMs + _subOffsetMs));
+        if (d.seekToMs != null) {
+          _seek(Duration(milliseconds: d.seekToMs!));
+        }
         return;
       }
     }
@@ -231,6 +241,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (curChanged) {
       _cur = cur;
       _scrollToCurrent();
+      _loadSavedFlag(); // 切句后必须重读收藏状态，否则按钮显示的是上一句的标志
     }
     if (curChanged || playing != _playing) {
       _playing = playing;
@@ -274,12 +285,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await AppSettings.setSubtitlePosition(next);
   }
 
-  /// 依据当前播放位置自动对齐：以当前句字幕起点为基准
+  /// 依据当前播放位置自动对齐：绝对赋值，重复点击不会累加导致越校越偏。
   Future<void> _autoAlign() async {
     if (_subs.isEmpty) return;
     final line = _subs[_cur];
-    final delta = (_pos - line.start).inMilliseconds;
-    await _adjustOffset(delta);
+    final now = _currentPosition();
+    final next = absoluteAlignOffset(
+      posMs: now.inMilliseconds,
+      lineStartMs: line.start.inMilliseconds,
+    ).clamp(-60000, 60000);
+    setState(() => _subOffsetMs = next);
+    if (widget.item.id != null) {
+      await AppDb.instance.updateMaterialOffset(widget.item.id!, next);
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('已对齐：字幕偏移 ${(_subOffsetMs / 1000).toStringAsFixed(2)} 秒')),
@@ -287,22 +305,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  /// 取实时播放位置，不用 250ms 前的 _pos 缓存（对齐精度）
+  Duration _currentPosition() {
+    if (_video != null) return _video!.value.position;
+    return _pos;
+  }
+
   /// 断点续学：每 5 秒写一次盘，退出时再写一次（见 dispose）
   void _maybeSavePosition(Duration pos) {
     final ms = pos.inMilliseconds;
-    if (ms - _lastSaveMs < 5000) return;
+    if (!shouldSavePosition(ms, _lastSaveMs)) return;
     _lastSaveMs = ms;
     if (widget.item.id != null) {
       AppDb.instance.updateMaterialPos(widget.item.id!, ms);
     }
-  }
-
-  Future<void> _savePositionNow() async {
-    final id = widget.item.id;
-    if (id == null) return;
-    try {
-      await AppDb.instance.updateMaterialPos(id, _pos.inMilliseconds);
-    } catch (_) {}
   }
 
   Future<void> _loadSavedFlag() async {
@@ -324,15 +340,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (_subs.isEmpty) return;
     final line = _subs[_cur];
-    if (_sentenceSaved) {
-      final rows = await AppDb.instance.listSentences(materialId: id);
+    final rows = await AppDb.instance.listSentences(materialId: id);
+    final decision = toggleSavedDecision(
+      saved: _sentenceSaved,
+      lineIndexes: rows.map((s) => s.lineIndex),
+      curIndex: _cur,
+    );
+    if (decision.action == SavedToggleAction.delete) {
       for (final s in rows) {
         if (s.lineIndex == _cur) {
           await AppDb.instance.deleteSentence(s.id!);
           break;
         }
       }
-    } else {
+    } else if (decision.action == SavedToggleAction.save) {
       await AppDb.instance.saveSentence(SavedSentence(
         materialId: id,
         lineIndex: _cur,
@@ -342,9 +363,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ));
     }
     if (mounted) {
-      setState(() => _sentenceSaved = !_sentenceSaved);
+      setState(() => _sentenceSaved = decision.newFlag);
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_sentenceSaved ? '已收藏难句，可到复习页练习' : '已取消收藏')));
+          SnackBar(content: Text(decision.message)));
     }
   }
 
@@ -494,18 +515,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _explainCurrent() async {
     if (_subs.isEmpty) return;
     final line = _subs[_cur];
-    final saved = await AppDb.instance.getAnalysis(widget.item.id!, _cur);
+    final idx = _cur; // 弹窗打开时快照，播放继续推进也不会写错句
+    final saved = await AppDb.instance.getAnalysis(widget.item.id!, idx);
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _ExplainSheet(
         sentence: line.text,
-        lineIndex: _cur,
+        lineIndex: idx,
         materialId: widget.item.id!,
         savedPayload: saved,
         onTranslated: (t) {
-          if (mounted) setState(() => _subs[_cur].translation = t);
+          if (mounted) {
+            final target = stableExplainIndex(
+              openIndex: idx,
+              currentIndex: _cur,
+              length: _subs.length,
+            );
+            setState(() => _subs[target].translation = t);
+          }
         },
       ),
     );

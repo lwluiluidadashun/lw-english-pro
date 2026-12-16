@@ -98,6 +98,30 @@ class DownloadService {
     return null;
   }
 
+  /// B站多 P：从 ?p=N 取分 P 序号，越界回退第一集。
+  static int biliPageNumber(String url) {
+    final m = RegExp(r'[?&]p=(\d+)').firstMatch(url);
+    if (m == null) return 1;
+    final n = int.tryParse(m.group(1)!) ?? 1;
+    return n < 1 ? 1 : n;
+  }
+
+  /// 依据页面 pages 列表与链接 ?p= 选出真实 cid（纯函数）。
+  static int? biliPageCid(List<dynamic> pages, String url) {
+    if (pages.isEmpty) return null;
+    final wanted = biliPageNumber(url);
+    for (final raw in pages) {
+      final page = (raw as Map).cast<String, dynamic>();
+      final pageNum = (page['page'] as num?)?.toInt() ?? 0;
+      if (pageNum == wanted) return (page['cid'] as num?)?.toInt();
+    }
+    final first = (pages.first as Map).cast<String, dynamic>();
+    return (first['cid'] as num?)?.toInt();
+  }
+
+  /// probeDurationMs 目前只是占位：保留显式标记，避免界面误以为拿到了时长。
+  static bool probeDurationIsStub() => true;
+
   /// 网页里的候选视频地址提取（纯函数，便于测试）
   /// 返回 (url, title)，找不到返回 null
   static ({String url, String? title})? extractMediaFromHtml(String html, String pageUrl) {
@@ -612,7 +636,8 @@ class DownloadService {
       final data = (view['data'] as Map).cast<String, dynamic>();
       final title = _cleanTitle((data['title'] ?? 'bilibili').toString());
       final bvid = (data['bvid'] ?? '').toString();
-            final cid = (data['cid'] as num).toInt();
+      final pages = (data['pages'] as List?) ?? [];
+      final cid = biliPageCid(pages, rawUrl) ?? (data['cid'] as num).toInt();
 
       onStage?.call(DownloadStage.resolve, 0.15, '获取播放地址：$title');
 
@@ -832,7 +857,7 @@ class DownloadService {
         bytes: got,
       );
     } on YoutubeExplodeException catch (e) {
-      throw Exception('YouTube 解析失败：${e.message}');
+      throw Exception('YouTube 解析失败：${e.message}。若浏览器能看 YouTube 但这里不行，说明 App 没走外网通道——请用浏览器下载视频+字幕后从资料库本地导入。');
     } finally {
       yt.close();
     }
