@@ -11,6 +11,7 @@ import '../models.dart';
 import '../srt.dart';
 import '../download_service.dart';
 import '../subtitle_service.dart';
+import '../thumbnail_service.dart';
 import '../auto_subtitle.dart';
 import '../widgets/link_import_sheet.dart';
 import 'player_screen.dart';
@@ -28,6 +29,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool _busy = false;
   // 句数在 _reload 时一次性算好，避免列表每帧同步读整份 SRT 导致滚动卡顿
   final Map<String, int> _subCountCache = {};
+  // 视频封面缓存：只做一次抽帧，列表滚动时直接读文件
+  final Map<int, String> _thumbCache = {};
 
   @override
   void initState() {
@@ -39,10 +42,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final list = await AppDb.instance.listMaterials();
     if (!mounted) return;
     _subCountCache.clear();
+    _thumbCache.clear();
     for (final m in list) {
       final key = m.srtPath ?? '';
       if (key.isNotEmpty && !_subCountCache.containsKey(key)) {
         _subCountCache[key] = _subtitleCount(key);
+      }
+      if (m.id != null && m.kind == 'video') {
+        final thumb = await ThumbnailService.cachedPath(m.id!);
+        if (thumb != null) _thumbCache[m.id!] = thumb;
       }
     }
     setState(() {
@@ -74,6 +82,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         createdAt: DateTime.now().millisecondsSinceEpoch,
       ));
       await _reload();
+      if (video) _generateThumb(id, dest);
       if (!mounted) return;
       final wantSub = await showDialog<bool>(
         context: context,
@@ -115,6 +124,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         createdAt: DateTime.now().millisecondsSinceEpoch,
       ));
       await _reload();
+      _generateThumb(id, res.mediaPath);
       if (!mounted) return;
       final openNow = await showDialog<bool>(
         context: context,
@@ -163,6 +173,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   /// 自动生成字幕：抽音轨 → 端侧 whisper 识别 → SRT 落库。
+  /// 列表左侧：有缓存封面就显示视频一帧（圆角方形），否则回退原图标。
+  Widget _buildLeading(MaterialItem m, ColorScheme cs) {
+    final thumb = m.id == null ? null : _thumbCache[m.id];
+    if (thumb != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(
+          File(thumb),
+          width: 52,
+          height: 52,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _fallbackLeading(m, cs),
+        ),
+      );
+    }
+    return _fallbackLeading(m, cs);
+  }
+
+  Widget _fallbackLeading(MaterialItem m, ColorScheme cs) => CircleAvatar(
+        backgroundColor: cs.primaryContainer,
+        child: Icon(m.kind == 'video' ? Icons.movie_outlined : Icons.headphones_outlined,
+            color: cs.onPrimaryContainer),
+      );
+
+  /// 异步抽一帧生成封面，完成后只刷新对应条目（失败静默回退图标）。
+  Future<void> _generateThumb(int materialId, String mediaPath) async {
+    final path = await ThumbnailService.ensureThumbnail(materialId, mediaPath);
+    if (path != null && mounted) setState(() => _thumbCache[materialId] = path);
+  }
+
   Future<void> _autoSubtitle(MaterialItem m) async {
     if (_busy) return;
     if (m.id == null) return;
@@ -173,10 +213,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       builder: (_) => AlertDialog(
         title: const Text('自动生成英文字幕'),
         content: const Text(
-          '从视频声音识别英文字幕，全程在手机本地完成，不联网、不上传。\n\n'
-          '· tiny：更快，首次下载约 75MB，适合清晰演讲\n'
-          '· base：更准，首次下载约 142MB，适合口音/嘈杂\n\n'
-          '模型只在首次使用时下载到 App，之后离线可用。',
+          '从视频声音识别英文字幕；识别全程在手机本地完成，不联网、不上传，首次需联网下模型。\n\n'
+          '· tiny：更快，约 75MB，适合清晰演讲\n'
+          '· base：更准，约 142MB，适合口音/嘈杂\n\n'
+          '每个模型只在首次使用时下载一次，换视频不用重下。',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, null), child: const Text('取消')),
@@ -205,7 +245,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const SizedBox(height: 16),
               Text(text),
               const SizedBox(height: 12),
-              const Text('首次下载模型可能需要几分钟，请勿关闭 App。',
+              const Text('首次使用需联网下载模型，识别过程完全离线。',
                   style: TextStyle(fontSize: 12)),
             ],
           ),
@@ -311,7 +351,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
     );
     if (ok != true) return;
-    if (m.id != null) await AppDb.instance.deleteMaterial(m.id!);
+    if (m.id != null) {
+      await AppDb.instance.deleteMaterial(m.id!);
+      await ThumbnailService.removeThumbnail(m.id!);
+    }
     for (final path in [m.mediaPath, if (m.srtPath != null) m.srtPath!]) {
       try {
         final f = File(path);
@@ -395,11 +438,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         elevation: 0,
                         color: cs.surfaceContainerLow,
                         child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: cs.primaryContainer,
-                            child: Icon(m.kind == 'video' ? Icons.movie_outlined : Icons.headphones_outlined,
-                                color: cs.onPrimaryContainer),
-                          ),
+                          leading: _buildLeading(m, cs),
                           title: Text(m.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(subCount > 0 ? '字幕 $subCount 句 · 点开精听' : '无字幕 · 菜单里可自动生成/导入'),
                           trailing: PopupMenuButton<int>(

@@ -64,6 +64,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _lastCenteredIdx = -1;
   // 竖屏控制键区可收起，给字幕列表让出空间（会话内状态，不写盘）
   bool _controlsHidden = false;
+  // 小窗口底部细进度条正在拖动：拖动期间 _tick 不许把 _pos 打回真实播放位置
+  bool _miniDragging = false;
 
   // A-B 区间循环（null=未启用）：A、B 用字幕时间，回跳时换算回播放时间
   AbRange? _ab;
@@ -245,9 +247,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (curChanged || playing != _playing) {
       _playing = playing;
-      _pos = pos;
+      if (!_miniDragging) _pos = pos;
       setState(() {});
-    } else if (pos.inMilliseconds ~/ 200 != _curSec) {
+    } else if (!_miniDragging && pos.inMilliseconds ~/ 200 != _curSec) {
       _curSec = pos.inMilliseconds ~/ 200;
       setState(() => _pos = pos);
     }
@@ -948,7 +950,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     );
 
-    if (!_fullscreen) return stage;
+    // 非全屏：把常显细进度条叠在画面舞台「之外」，避开 InteractiveViewer 双指缩放
+    // 与点按播放的手势竞争；字幕列表、底部控制区、全屏逻辑一概不动。
+    if (!_fullscreen) {
+      return Stack(
+        children: [
+          stage,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _buildMiniProgress(),
+          ),
+        ],
+      );
+    }
 
     // 全屏：视频整帧铺满 + 悬浮控制条（点画面可显隐），不再只显示一行时间
     final cs = Theme.of(context).colorScheme;
@@ -1030,6 +1046,72 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ],
       ),
     );
+  }
+
+  /// 小窗口底部常显细进度条：可点可拖，与底部控制区共用 _pos / _seek，天然同步。
+  Widget _buildMiniProgress() {
+    final cs = Theme.of(context).colorScheme;
+    final f = progressFraction(posMs: _pos.inMilliseconds, durationMs: _dur.inMilliseconds);
+    final barH = _miniDragging ? 5.0 : 3.0;
+    return SizedBox(
+      height: 16, // 手指命中区，细条本身只有 3~5px，不遮画面
+      child: LayoutBuilder(
+        builder: (_, cons) {
+          final w = cons.maxWidth;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // 用 onTapUp 而非 onTapDown：拖动胜出时 tap 被取消，不会误触发一次 seek
+            onTapUp: (d) {
+              _miniPreview(d.localPosition.dx, w);
+              _miniCommit();
+            },
+            onHorizontalDragStart: (_) => setState(() => _miniDragging = true),
+            onHorizontalDragUpdate: (d) => _miniPreview(d.localPosition.dx, w),
+            onHorizontalDragEnd: (_) => _miniCommit(),
+            onHorizontalDragCancel: () => _miniCommit(),
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(height: barH, color: cs.primary.withValues(alpha: 0.25)),
+                ),
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  width: f * w,
+                  child: Container(height: barH, color: cs.primary),
+                ),
+                if (_miniDragging)
+                  Positioned(
+                    left: (f * w - 5).clamp(0.0, (w - 10).clamp(0.0, w)),
+                    bottom: 0,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 拖动中只更新预览，不真的 seek（视频 seek 是重操作，频繁调用会卡）。
+  void _miniPreview(double dx, double width) {
+    final ms = seekMsFromDx(dx: dx, width: width, durationMs: _dur.inMilliseconds);
+    if (ms != _pos.inMilliseconds) setState(() => _pos = Duration(milliseconds: ms));
+  }
+
+  /// 松手/点击才提交一次 seek，_seek 内部会夹到 _dur。
+  void _miniCommit() {
+    _miniDragging = false;
+    _seek(_pos);
+    if (mounted) setState(() {});
   }
 
   /// 全屏悬浮控制条

@@ -191,3 +191,22 @@ double centerScrollOffset({
   final raw = index * itemHeight + itemHeight / 2 - viewportHeight / 2;
   return raw.clamp(0.0, max).toDouble();
 }
+
+/// 小窗口底部细进度条：把条上的水平位置换算成目标播放毫秒。
+/// [dx] 是相对进度条左端的偏移，[width] 是进度条宽度。
+/// 一律夹在 0..[durationMs]，宽度/时长非法时返回 0（不除零、不越界 seek）。
+int seekMsFromDx({
+  required double dx,
+  required double width,
+  required int durationMs,
+}) {
+  if (width <= 0 || durationMs <= 0) return 0;
+  final ratio = (dx / width).clamp(0.0, 1.0);
+  return (ratio * durationMs).round();
+}
+
+/// 小窗口底部细进度条：已播比例，用于画轨道；时长未知时为 0。
+double progressFraction({required int posMs, required int durationMs}) {
+  if (durationMs <= 0) return 0;
+  return (posMs / durationMs).clamp(0.0, 1.0);
+}

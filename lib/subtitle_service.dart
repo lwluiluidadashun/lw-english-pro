@@ -5,12 +5,14 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:whisper_flutter_new/whisper_flutter_new.dart';
 import 'auto_subtitle.dart';
+import 'model_download.dart';
 
 /// 自动字幕服务：ffmpeg 抽音轨 → whisper.cpp 识别 → SRT 落库。
-/// 端侧离线，模型首次使用从 hf-mirror 下载（不进 APK）。
+/// 端侧离线；模型下载由本服务接管（.part + 大小校验 + 原子改名），
+/// 完成后把 modelDir 传给 Whisper，包自己不会再下载。
 class SubtitleService {
-  /// 国内可用的模型镜像（README 官方推荐）。
-  static const String modelHost = 'https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main';
+  /// 国内可用的模型镜像（保留常量，供既有断言与后续扩展使用）。
+  static const String modelHost = kModelHost;
 
   /// 抽音轨 ffmpeg 命令：转成 16kHz 单声道 pcm_s16le wav（whisper.cpp 要求）。
   /// 做成纯函数便于单测。
@@ -52,6 +54,86 @@ class SubtitleService {
     return outPath;
   }
 
+  /// 确保模型文件完好就位，返回模型目录（供 Whisper 的 modelDir 使用）。
+  /// 自己下载：写 .part → 校验字节数 → 原子改名；中途失败清理残文件。
+  /// [onProgress] 给出真实字节进度，不再无条件显示「下载模型」。
+  static Future<String> ensureModel(
+    String modelName, {
+    void Function(String)? onProgress,
+  }) async {
+    final dir = await getApplicationSupportDirectory();
+    final path = p.join(dir.path, modelFileName(modelName));
+    final expected = expectedModelBytes(modelName);
+    final f = File(path);
+    final state = modelFileState(
+      exists: f.existsSync(),
+      size: f.existsSync() ? f.lengthSync() : 0,
+      expected: expected,
+    );
+    if (state == ModelFileState.complete) {
+      onProgress?.call('模型已就绪（${_mb(expected)}），跳过下载');
+      return dir.path;
+    }
+    if (state == ModelFileState.corrupt) {
+      onProgress?.call('检测到不完整的模型文件，清理后重新下载…');
+      try {
+        f.deleteSync();
+      } catch (_) {}
+    }
+
+    final partFile = File('$path.part');
+    if (partFile.existsSync()) {
+      try {
+        partFile.deleteSync();
+      } catch (_) {}
+    }
+    onProgress?.call('首次下载 $modelName 模型（${_mb(expected)}）…');
+
+    final client = HttpClient();
+    try {
+      final req = await client.getUrl(Uri.parse(modelDownloadUrl(kModelHost, modelName)));
+      final resp = await req.close();
+      if (resp.statusCode != 200) {
+        throw Exception('模型下载失败：HTTP ${resp.statusCode}（检查网络后重试）');
+      }
+      final total = resp.headers.contentLength > 0 ? resp.headers.contentLength : expected;
+      final raf = partFile.openSync(mode: FileMode.write);
+      var received = 0;
+      var lastBucket = -1;
+      try {
+        await for (final chunk in resp) {
+          raf.writeFromSync(chunk);
+          received += chunk.length;
+          final bucket = received ~/ (2 * 1024 * 1024);
+          if (bucket != lastBucket) {
+            lastBucket = bucket;
+            onProgress?.call('下载 $modelName 模型 · ${formatDownloadProgress(received, total)}');
+          }
+        }
+      } finally {
+        await raf.close();
+      }
+      final actual = partFile.lengthSync();
+      if (expected > 0 && actual != expected) {
+        throw Exception('模型下载不完整（$actual / $expected 字节），已清理，请重试');
+      }
+      partFile.renameSync(path);
+      onProgress?.call('模型下载完成，开始识别…');
+      return dir.path;
+    } catch (_) {
+      if (partFile.existsSync()) {
+        try {
+          partFile.deleteSync();
+        } catch (_) {}
+      }
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+
+  static String _mb(int bytes) => (bytes / 1024 / 1024).toStringAsFixed(1);
+
   /// 识别一段 wav，返回带时间轴的字幕段落。
   /// [model] 选择模型；[onProgress] 用于下载/识别阶段提示。
   static Future<List<SubtitleCue>> transcribe(
@@ -61,8 +143,10 @@ class SubtitleService {
     void Function(String)? onProgress,
   }) async {
     onProgress?.call('准备识别引擎…');
-    final whisper = Whisper(model: model, downloadHost: modelHost);
-    onProgress?.call(model == WhisperModel.tiny ? '首次使用下载 tiny 模型（约 75MB）…' : '下载 base 模型（约 142MB）…');
+    final modelDir = await ensureModel(model.modelName, onProgress: onProgress);
+    // 显式传 modelDir：包内 _initModel 看到文件存在就直接复用，绝不会再自己下载。
+    final whisper = Whisper(model: model, modelDir: modelDir);
+    onProgress?.call('本地识别中（${model.modelName} 模型，不联网）…');
     final resp = await whisper.transcribe(
       transcribeRequest: TranscribeRequest(
         audio: wavPath,
