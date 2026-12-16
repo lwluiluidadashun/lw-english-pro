@@ -119,6 +119,39 @@ class DownloadService {
     return (first['cid'] as num?)?.toInt();
   }
 
+  /// 匿名可取的 B 站字幕列表接口：dm/view 带同构 subtitle 块且不受登录门控。
+  static Uri biliDmViewUri(int aid, int cid) => Uri.https('api.bilibili.com', '/x/v2/dm/view', {
+        'aid': '$aid',
+        'oid': '$cid',
+        'type': '1',
+      });
+
+  /// 从字幕轨列表里挑最合适的一条：英文人工 > 英文AI > 中文人工 > 中文AI > 其他。
+  /// 过滤掉 subtitle_url 为空的轨道；全无效返回 null。
+  static Map<String, dynamic>? pickBiliSubtitle(List<dynamic> subs) {
+    int score(Map s) {
+      final lan = (s['lan'] ?? '').toString().toLowerCase();
+      final isManual = ((s['ai_status'] as num?)?.toInt() ?? 0) == 0 ? 1 : 0;
+      var base = 0;
+      if (lan.startsWith('en')) {
+        base = 40;
+      } else if (lan.startsWith('ai-en')) {
+        base = 35;
+      } else if (lan.startsWith('zh') || lan.startsWith('ai-zh')) {
+        base = 20;
+      }
+      return base + isManual;
+    }
+
+    final valid = subs.whereType<Map>().where((s) {
+      final url = (s['subtitle_url'] ?? '').toString();
+      return url.isNotEmpty;
+    }).toList();
+    if (valid.isEmpty) return null;
+    valid.sort((a, b) => score(b).compareTo(score(a)));
+    return valid.first.cast<String, dynamic>();
+  }
+
   /// probeDurationMs 目前只是占位：保留显式标记，避免界面误以为拿到了时长。
   static bool probeDurationIsStub() => true;
 
@@ -636,6 +669,7 @@ class DownloadService {
       final data = (view['data'] as Map).cast<String, dynamic>();
       final title = _cleanTitle((data['title'] ?? 'bilibili').toString());
       final bvid = (data['bvid'] ?? '').toString();
+      final aid = (data['aid'] as num?)?.toInt() ?? (isAv ? int.tryParse(vid.substring(2)) ?? 0 : 0);
       final pages = (data['pages'] as List?) ?? [];
       final cid = biliPageCid(pages, rawUrl) ?? (data['cid'] as num).toInt();
 
@@ -715,31 +749,28 @@ class DownloadService {
             if (bvid.isNotEmpty) 'bvid': bvid else 'aid': vid.substring(2),
             'cid': '$cid',
           });
-          final v2r = await client.get(v2Uri, headers: biliHeaders).timeout(const Duration(seconds: 15));
-          final v2 = jsonDecode(utf8.decode(v2r.bodyBytes)) as Map<String, dynamic>;
-          final subNode = (v2['data'] is Map) ? (v2['data'] as Map)['subtitle'] : null;
-          final subs = (subNode is Map ? subNode['subtitles'] : null) as List?;
-          Map? pick;
-          if (subs != null && subs.isNotEmpty) {
-            // 偏好：英文手动 > 英文AI > 中文手动 > 中文AI > 第一个
-            int score(Map s) {
-              final lan = (s['lan'] ?? '').toString().toLowerCase();
-              final ai = ((s['ai_status'] as num?)?.toInt() ?? 0) != 0 ? 0 : 1;
-              var base = 0;
-              if (lan.startsWith('en')) {
-                base = 40;
-              } else if (lan.startsWith('ai-en')) {
-                base = 35;
-              } else if (lan.startsWith('zh') || lan.startsWith('ai-zh')) {
-                base = 20;
-              }
-              return base + ai;
-            }
+          // 第一路：播放器接口（登录态会有轨道，匿名常为空）
+          List<dynamic>? subs;
+          try {
+            final v2r = await client.get(v2Uri, headers: biliHeaders).timeout(const Duration(seconds: 15));
+            final v2 = jsonDecode(utf8.decode(v2r.bodyBytes)) as Map<String, dynamic>;
+            final subNode = (v2['data'] is Map) ? (v2['data'] as Map)['subtitle'] : null;
+            subs = (subNode is Map ? subNode['subtitles'] : null) as List?;
+          } catch (_) {}
 
-            final list = subs.whereType<Map>().where((s) => ((s['subtitle_url'] ?? '') as String).isNotEmpty).toList();
-            list.sort((a, b) => score(b).compareTo(score(a)));
-            pick = list.isNotEmpty ? list.first : null;
+          // 第二路：dm/view 匿名兜底——同构字幕块且不受登录门控（实测匿名可取 12 轨）
+          if ((subs == null || subs.isEmpty) && aid > 0) {
+            try {
+              final dmr = await client.get(biliDmViewUri(aid, cid), headers: biliHeaders)
+                  .timeout(const Duration(seconds: 15));
+              final dm = jsonDecode(utf8.decode(dmr.bodyBytes)) as Map<String, dynamic>;
+              final dmNode = (dm['data'] is Map) ? (dm['data'] as Map)['subtitle'] : null;
+              final dmSubs = (dmNode is Map ? dmNode['subtitles'] : null) as List?;
+              if (dmSubs != null && dmSubs.isNotEmpty) subs = dmSubs;
+            } catch (_) {}
           }
+
+          final pick = (subs != null && subs.isNotEmpty) ? pickBiliSubtitle(subs) : null;
           if (pick != null) {
             var subUrl = (pick['subtitle_url'] ?? '').toString();
             if (subUrl.startsWith('//')) subUrl = 'https:$subUrl';

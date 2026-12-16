@@ -103,4 +103,63 @@ void main() {
       expect(DownloadService.subtitleJsonToSrt('{"body":[]}').trim(), '');
     });
   });
+
+
+  group('B站字幕轨挑选（匿名 dm/view 降级用）', () {
+    test('英文人工轨优先于中文与AI轨', () {
+      final subs = [
+        {'lan': 'zh-CN', 'ai_status': 0, 'subtitle_url': 'https://x/zh'},
+        {'lan': 'ai-zh', 'ai_status': 1, 'subtitle_url': 'https://x/aizh'},
+        {'lan': 'en-US', 'ai_status': 0, 'subtitle_url': 'https://x/en'},
+      ];
+      final pick = DownloadService.pickBiliSubtitle(subs);
+      expect(pick?['lan'], 'en-US');
+    });
+
+    test('同为英文时人工优先于AI', () {
+      final subs = [
+        {'lan': 'en-US', 'ai_status': 1, 'subtitle_url': 'https://x/enai'},
+        {'lan': 'en-US', 'ai_status': 0, 'subtitle_url': 'https://x/enman'},
+      ];
+      expect(DownloadService.pickBiliSubtitle(subs)?['subtitle_url'], 'https://x/enman');
+    });
+
+    test('无英文时选中文人工轨', () {
+      final subs = [
+        {'lan': 'ai-zh', 'ai_status': 1, 'subtitle_url': 'https://x/aizh'},
+        {'lan': 'zh-Hans', 'ai_status': 0, 'subtitle_url': 'https://x/zhhans'},
+      ];
+      expect(DownloadService.pickBiliSubtitle(subs)?['lan'], 'zh-Hans');
+    });
+
+    test('过滤掉 subtitle_url 为空的轨道', () {
+      final subs = [
+        {'lan': 'en-US', 'ai_status': 0, 'subtitle_url': ''},
+        {'lan': 'zh-CN', 'ai_status': 0, 'subtitle_url': 'https://x/zh'},
+      ];
+      expect(DownloadService.pickBiliSubtitle(subs)?['lan'], 'zh-CN');
+    });
+
+    test('空列表或全无效返回 null', () {
+      expect(DownloadService.pickBiliSubtitle([]), isNull);
+      expect(DownloadService.pickBiliSubtitle([
+        {'lan': 'en', 'subtitle_url': ''}
+      ]), isNull);
+    });
+
+    test('实测12轨（含en-US）能挑出英文', () {
+      final subs = ['zh-CN','zh-Hans','zh-Hant','zh-HK','en-US','ja','ko','de-DE','ru','iw','ca','ase']
+          .map((l) => {'lan': l, 'ai_status': 0, 'subtitle_url': 'https://x/$l'}).toList();
+      expect(DownloadService.pickBiliSubtitle(subs)?['lan'], 'en-US');
+    });
+
+    test('dm/view 接口路径与参数正确', () {
+      final uri = DownloadService.biliDmViewUri(80433022, 137649199);
+      expect(uri.host, 'api.bilibili.com');
+      expect(uri.path, '/x/v2/dm/view');
+      expect(uri.queryParameters['aid'], '80433022');
+      expect(uri.queryParameters['oid'], '137649199');
+      expect(uri.queryParameters['type'], '1');
+    });
+  });
 }
