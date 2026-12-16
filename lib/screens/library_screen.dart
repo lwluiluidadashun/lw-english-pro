@@ -4,11 +4,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:whisper_flutter_new/whisper_flutter_new.dart';
 
 import '../db.dart';
 import '../models.dart';
 import '../srt.dart';
 import '../download_service.dart';
+import '../subtitle_service.dart';
+import '../auto_subtitle.dart';
 import '../widgets/link_import_sheet.dart';
 import 'player_screen.dart';
 
@@ -159,6 +162,106 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('字幕已添加')));
   }
 
+  /// 自动生成字幕：抽音轨 → 端侧 whisper 识别 → SRT 落库。
+  Future<void> _autoSubtitle(MaterialItem m) async {
+    if (_busy) return;
+    if (m.id == null) return;
+
+    // 选模型：tiny 快（约 75MB），base 准（约 142MB），模型只首次下载到 App 内。
+    final model = await showDialog<WhisperModel>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('自动生成英文字幕'),
+        content: const Text(
+          '从视频声音识别英文字幕，全程在手机本地完成，不联网、不上传。\n\n'
+          '· tiny：更快，首次下载约 75MB，适合清晰演讲\n'
+          '· base：更准，首次下载约 142MB，适合口音/嘈杂\n\n'
+          '模型只在首次使用时下载到 App，之后离线可用。',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, null), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context, WhisperModel.base), child: const Text('base 更准')),
+          FilledButton(onPressed: () => Navigator.pop(context, WhisperModel.tiny), child: const Text('tiny 更快')),
+        ],
+      ),
+    );
+    if (model == null || !mounted) return;
+
+    final progress = ValueNotifier<String>('准备中…');
+    // 进度弹窗：不可点背景关闭，避免用户中途走开后 still running。
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ValueListenableBuilder<String>(
+        valueListenable: progress,
+        builder: (_, text, __) => AlertDialog(
+          title: const Text('正在生成字幕'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(text),
+              const SizedBox(height: 12),
+              const Text('首次下载模型可能需要几分钟，请勿关闭 App。',
+                  style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    setState(() => _busy = true);
+    try {
+      final result = await SubtitleService.generateFromVideo(
+        m.mediaPath,
+        title: m.title,
+        model: model,
+        onProgress: (t) => progress.value = t,
+      );
+      final srtPath = await SubtitleService.srtPathFor(m.id!);
+      await File(srtPath).writeAsString(result.srt, flush: true);
+      await AppDb.instance.updateMaterialSrt(m.id!, srtPath);
+
+      // 标注来源：写进字幕首行的注释不影响解析，供用户核对。
+      if (mounted) {
+        Navigator.of(context).pop(); // 关进度弹窗
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('字幕生成完成'),
+            content: Text('识别到 ${result.cues.length} 句。\n\n来源：${sourceLabel(SubtitleSource.whisperLocal)}\n'
+                '已关联到《${m.title}》，点开即可逐句精听、点词查词。\n\n'
+                '自动识别可能有错字，建议对照原片抽查。'),
+            actions: [
+              FilledButton(onPressed: () => Navigator.pop(context), child: const Text('好的')),
+            ],
+          ),
+        );
+      }
+      await _reload();
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context).pop(); // 关进度弹窗
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('生成失败'),
+            content: Text('$e\n\n常见原因：\n'
+                '· 首次下载模型失败：检查网络后重试（走 hf-mirror 镜像）\n'
+                '· 视频无音轨或声音太小：换有声视频\n'
+                '· 存储空间不足：清理后重试'),
+            actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('知道了'))],
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _rename(MaterialItem m) async {
     final ctrl = TextEditingController(text: m.title);
     final name = await showDialog<String>(
@@ -298,14 +401,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 color: cs.onPrimaryContainer),
                           ),
                           title: Text(m.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(subCount > 0 ? '字幕 $subCount 句 · 点开精听' : '无字幕 · 点开可导入'),
+                          subtitle: Text(subCount > 0 ? '字幕 $subCount 句 · 点开精听' : '无字幕 · 菜单里可自动生成/导入'),
                           trailing: PopupMenuButton<int>(
                             onSelected: (v) async {
                               if (v == 0) await _pickSrt(m.id!);
                               if (v == 1) await _rename(m);
                               if (v == 2) await _delete(m);
+                              if (v == 3) await _autoSubtitle(m);
                             },
                             itemBuilder: (_) => const [
+                              PopupMenuItem(value: 3, child: Text('✨ 自动生成字幕（本地识别）')),
                               PopupMenuItem(value: 0, child: Text('导入/更换字幕')),
                               PopupMenuItem(value: 1, child: Text('重命名')),
                               PopupMenuItem(value: 2, child: Text('删除')),
