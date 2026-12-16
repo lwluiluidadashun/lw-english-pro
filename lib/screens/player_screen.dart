@@ -60,6 +60,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _subPos = 1;
   bool _showFsControls = true;
 
+  // 当前句已居中到第几句：避免同一句反复滚动，也避免抢用户手动翻页
+  int _lastCenteredIdx = -1;
+  // 竖屏控制键区可收起，给字幕列表让出空间（会话内状态，不写盘）
+  bool _controlsHidden = false;
+
   // A-B 区间循环（null=未启用）：A、B 用字幕时间，回跳时换算回播放时间
   AbRange? _ab;
   int _abRepeat = 0; // 0=无限；>0=播满 N 次自动退出
@@ -86,6 +91,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     try {
       await _loadSubs();
       await _initMedia();
+      _scrollToCurrent();
       _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
     } catch (e) {
       if (mounted) setState(() => _error = '打开失败：$e');
@@ -97,6 +103,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (sp != null && sp.isNotEmpty && File(sp).existsSync()) {
       final text = await File(sp).readAsString();
       _subs = parseSubtitles(text);
+      _lastCenteredIdx = -1;
       _recalcLineHeight();
     }
   }
@@ -374,21 +381,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _scrollToCurrent() {
-    if (!_scroll.hasClients) return;
-    // 用字幕实际行高定位，不再硬编码估算，避免滚动跳动
+    if (_subs.isEmpty) return;
+    // 当前句变化时滚到视口正中；同一句不再重复滚，手动翻页不会被抢
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final target = _cur * _lineHeightEstimate;
-      if (target < _scroll.position.pixels - 40 ||
-          target > _scroll.position.pixels + _scroll.position.viewportDimension - 40) {
-        _scroll.animateTo(
-          (target - _scroll.position.viewportDimension * 0.35)
-              .clamp(0.0, _scroll.position.maxScrollExtent)
-              .toDouble(),
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-        );
-      }
+      if (!mounted || !_scroll.hasClients || _subs.isEmpty) return;
+      final idx = _cur.clamp(0, _subs.length - 1);
+      if (idx == _lastCenteredIdx) return;
+      _lastCenteredIdx = idx;
+      _scroll.animateTo(
+        centerScrollOffset(
+          index: idx,
+          itemHeight: _lineHeightEstimate,
+          viewportHeight: _scroll.position.viewportDimension,
+          maxScrollExtent: _scroll.position.maxScrollExtent,
+        ),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
     });
   }
 
@@ -474,8 +483,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       setState(() {
         _subs = parseSubtitles(text);
         _cur = 0;
+        _lastCenteredIdx = -1;
       });
       _recalcLineHeight();
+      _scrollToCurrent();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('字幕已导入：${_subs.length} 句')));
     }
   }
@@ -622,8 +633,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 ),
                               ),
                               Text(_fmt(_dur), style: const TextStyle(fontSize: 12)),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                tooltip: _controlsHidden ? '展开控制键' : '隐藏控制键',
+                                icon: Icon(_controlsHidden ? Icons.expand_less : Icons.expand_more, size: 18),
+                                onPressed: () => setState(() => _controlsHidden = !_controlsHidden),
+                              ),
                             ],
                           ),
+                          if (!_controlsHidden)
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
@@ -657,6 +677,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ],
                           ),
                           // 用 Wrap 允许窄屏换行，避免 AI 句解按钮被裁掉
+                          if (!_controlsHidden)
                           Wrap(
                             spacing: 6,
                             runSpacing: 2,
@@ -687,7 +708,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 avatar: Icon(_showSubs ? Icons.visibility_off_outlined : Icons.visibility, size: 18),
                                 label: Text(_showSubs ? '盲听' : '显示字幕'),
                                 selected: !_showSubs,
-                                onSelected: (_) => setState(() => _showSubs = !_showSubs),
+                                onSelected: (_) {
+                                  setState(() => _showSubs = !_showSubs);
+                                  if (_showSubs) {
+                                    _lastCenteredIdx = -1;
+                                    _scrollToCurrent();
+                                  }
+                                },
                               ),
                               ActionChip(
                                 avatar: const Icon(Icons.subtitles, size: 18),

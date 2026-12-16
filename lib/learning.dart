@@ -96,3 +96,18 @@ String formatSeconds(int seconds) {
   final s = seconds < 0 ? 0 : seconds;
   return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
 }
+
+/// 让第 [index] 行落在列表视口正中的滚动偏移。
+/// 列表行高可能不均，这里用估算行高，够用且不会因测量抖动反复跳。
+/// 首尾和短列表都夹在合法范围内，避免 animateTo 抛 RangeError。
+double centerScrollOffset({
+  required int index,
+  required double itemHeight,
+  required double viewportHeight,
+  required double maxScrollExtent,
+}) {
+  if (index < 0 || itemHeight <= 0 || viewportHeight <= 0) return 0;
+  final max = maxScrollExtent > 0 ? maxScrollExtent : 0.0;
+  final raw = index * itemHeight + itemHeight / 2 - viewportHeight / 2;
+  return raw.clamp(0.0, max).toDouble();
+}

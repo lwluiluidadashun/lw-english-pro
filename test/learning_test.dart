@@ -137,4 +137,27 @@ void main() {
       expect(exportFileName('生词', DateTime(2026, 12, 16)), '李武英语进阶_生词_20261216.csv');
     });
   });
+
+  group('字幕当前句居中偏移', () {
+    test('首行不滚出负数', () {
+      expect(centerScrollOffset(index: 0, itemHeight: 100, viewportHeight: 400, maxScrollExtent: 10000), 0);
+    });
+
+    test('中间行落在视口正中', () {
+      expect(centerScrollOffset(index: 5, itemHeight: 100, viewportHeight: 400, maxScrollExtent: 10000), 350);
+    });
+
+    test('末尾行被最大滚动距离截断，不超过底', () {
+      expect(centerScrollOffset(index: 100, itemHeight: 100, viewportHeight: 400, maxScrollExtent: 9000), 9000);
+    });
+
+    test('内容短于一屏时不滚动', () {
+      expect(centerScrollOffset(index: 3, itemHeight: 100, viewportHeight: 800, maxScrollExtent: 0), 0);
+    });
+
+    test('异常尺寸不抛错且返回 0', () {
+      expect(centerScrollOffset(index: 5, itemHeight: 0, viewportHeight: 400, maxScrollExtent: 10000), 0);
+      expect(centerScrollOffset(index: -1, itemHeight: 100, viewportHeight: 400, maxScrollExtent: 10000), 0);
+    });
+  });
 }
