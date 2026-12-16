@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
@@ -33,6 +34,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   AudioPlayer? _recPlayer;
   AudioRecorder? _recorder;
   final ScrollController _scroll = ScrollController();
+  // 当前句容器的 key：用于读取真实几何，取代固定估算行高
+  final GlobalKey _activeKey = GlobalKey();
 
   List<SubtitleLine> _subs = [];
   int _cur = 0;
@@ -405,23 +408,53 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _scrollToCurrent() {
     if (_subs.isEmpty) return;
-    // 当前句变化时滚到视口正中；同一句不再重复滚，手动翻页不会被抢
+    // 当前句变化时按真实几何居中；同一句不再重复滚，手动翻页不会被抢
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients || _subs.isEmpty) return;
       final idx = _cur.clamp(0, _subs.length - 1);
       if (idx == _lastCenteredIdx) return;
+      final gap = idx - (_lastCenteredIdx < 0 ? idx : _lastCenteredIdx);
       _lastCenteredIdx = idx;
-      _scroll.animateTo(
-        centerScrollOffset(
+      _centerByGeometry(idx: idx, gap: gap);
+    });
+  }
+
+  /// 真实几何居中：RenderAbstractViewport 直接算出变高列表里目标句的偏移，
+  /// 固定估算行高不再参与精调，误差不会随句数累积。
+  /// 目标句尚未被 ListView.builder 构建（大跨度 seek）时，先用估算把它带进可视范围，
+  /// 下一帧再按真实几何纠正，估算只影响中间一步。
+  void _centerByGeometry({required int idx, required int gap, bool retried = false}) {
+    if (!mounted || !_scroll.hasClients || _subs.isEmpty) return;
+    final pos = _scroll.position;
+    final ctx = _activeKey.currentContext;
+    final needJump = ctx == null ||
+        needRoughJump(
+          indexGap: gap,
+          estimatedItemHeight: _lineHeightEstimate,
+          viewportHeight: pos.viewportDimension,
+        );
+    if (needJump && !retried) {
+      _scroll.jumpTo(clampScrollTarget(
+        target: centerScrollOffset(
           index: idx,
           itemHeight: _lineHeightEstimate,
-          viewportHeight: _scroll.position.viewportDimension,
-          maxScrollExtent: _scroll.position.maxScrollExtent,
+          viewportHeight: pos.viewportDimension,
+          maxScrollExtent: pos.maxScrollExtent,
         ),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      );
-    });
+        maxScrollExtent: pos.maxScrollExtent,
+      ));
+      WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _centerByGeometry(idx: idx, gap: gap, retried: true));
+      return;
+    }
+    final c = _activeKey.currentContext;
+    if (c == null) return;
+    final box = c.findRenderObject();
+    if (box is! RenderBox) return;
+    final revealed = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0.5);
+    final target = clampScrollTarget(target: revealed.offset, maxScrollExtent: pos.maxScrollExtent);
+    if ((target - _scroll.offset).abs() < 1) return;
+    _scroll.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
   }
 
   /// 行高估算：按字幕条数动态更新（导入/换字幕后重算）
@@ -1307,6 +1340,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final active = i == _cur;
     final toks = tokenizeLine(line.text);
     return Container(
+      key: active ? _activeKey : null,
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
         color: active ? cs.primaryContainer.withValues(alpha: 0.55) : Colors.transparent,

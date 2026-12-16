@@ -210,3 +210,22 @@ double progressFraction({required int posMs, required int durationMs}) {
   if (durationMs <= 0) return 0;
   return (posMs / durationMs).clamp(0.0, 1.0);
 }
+
+/// 字幕列表真实几何居中：把 getOffsetToReveal 给出的目标偏移夹进可滚动范围。
+/// 列表不可滚动或上界非法时一律返回 0，不产生越界 animateTo。
+double clampScrollTarget({required double target, required double maxScrollExtent}) {
+  final max = maxScrollExtent > 0 ? maxScrollExtent : 0.0;
+  return target.clamp(0.0, max).toDouble();
+}
+
+/// 当前句离得太远、ListView.builder 还没构建它时，需先用估算行高粗定位一次，
+/// 把该句带进可视范围，随后仍由真实几何精调（估算误差不再累积到最终位置）。
+/// 连续切句（gap 小）不需要，避免每句都 jump 造成闪烁。
+bool needRoughJump({
+  required int indexGap,
+  required double estimatedItemHeight,
+  required double viewportHeight,
+}) {
+  if (indexGap == 0 || estimatedItemHeight <= 0 || viewportHeight <= 0) return false;
+  return indexGap.abs() * estimatedItemHeight > viewportHeight * 1.5;
+}
