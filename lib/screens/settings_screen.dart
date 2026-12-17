@@ -354,7 +354,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _header('关于', cs),
           const SizedBox(height: 6),
           Text(
-            '李武英语进阶 v2.10.0\n'
+            '李武英语进阶 v2.11.0\n'
             '离线优先 · 在线增强（BYOK）\n'
             '离线词典：ECDICT 富词库，约 ${DictService.ready ? DictService.baseWordCount : 58261} 主词条 + 887 常用短语\n'
             '在线能力：链接下载视频 / AI 句解（在线+离线导入）/ 在线例句（有道+维基双源接力，带中文翻译）/ 扩展词包下载 / 在线词典源',

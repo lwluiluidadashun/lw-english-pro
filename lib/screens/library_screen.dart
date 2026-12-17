@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -18,6 +19,7 @@ import '../model_download.dart';
 import '../widgets/link_import_sheet.dart';
 import '../widgets/ocr_region_sheet.dart';
 import '../ocr_service.dart';
+import '../scroll_fab.dart';
 import 'player_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -31,6 +33,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   List<MaterialItem> _items = [];
   bool _loading = true;
   bool _busy = false;
+  // 悬浮导入按钮：向下滚收起、向上滚或回顶复现，避免压住列表最后一条的 ⋮ 菜单
+  bool _showFab = true;
   // 句数在 _reload 时一次性算好，避免列表每帧同步读整份 SRT 导致滚动卡顿
   final Map<String, int> _subCountCache = {};
   // 视频封面缓存：只做一次抽帧，列表滚动时直接读文件
@@ -571,10 +575,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                 )
-              : RefreshIndicator(
-                  onRefresh: _reload,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification is UserScrollNotification) {
+                      final next = fabVisibleOnScroll(
+                        scrollingDown: notification.direction == ScrollDirection.reverse,
+                        pixels: notification.metrics.pixels,
+                      );
+                      if (next != _showFab && mounted) setState(() => _showFab = next);
+                    }
+                    return false; // 不吞通知，下拉刷新照常工作
+                  },
+                  child: RefreshIndicator(
+                    onRefresh: _reload,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, kLibraryListBottomPadding),
                     itemCount: _items.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 4),
                     itemBuilder: (_, i) {
@@ -607,12 +622,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ),
                       );
                     },
+                    ),
                   ),
                 ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _busy ? null : () => _import(true),
-        icon: const Icon(Icons.add),
-        label: const Text('导入视频/音频'),
-      ),    );
+      floatingActionButton: _showFab
+          ? FloatingActionButton.extended(
+              onPressed: _busy ? null : () => _import(true),
+              icon: const Icon(Icons.add),
+              label: const Text('导入视频/音频'),
+            )
+          : null,    );
   }
 }
