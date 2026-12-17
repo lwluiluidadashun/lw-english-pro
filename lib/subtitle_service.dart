@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_min/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:whisper_flutter_new/whisper_flutter_new.dart';
+import 'asr_chunks.dart';
 import 'auto_subtitle.dart';
 import 'model_download.dart';
 
@@ -177,7 +180,85 @@ class SubtitleService {
     return parseWhisperSegments(resp.text, clampTo: clampTo);
   }
 
+  /// 探测 wav 时长（ffprobe 本地读取，不联网）。失败返回 null，交由调用方回退整段。
+  static Future<Duration?> probeDuration(String path) async {
+    try {
+      final session = await FFprobeKit.getMediaInformation(path);
+      final info = session.getMediaInformation();
+      return parseFfprobeDurationMs(info?.getDuration());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 断点目录：按素材标题 + 模型隔离，段号即文件名。放在 asr/checkpoints 下。
+  static Future<Directory> checkpointDir(String materialTitle, String modelName) async {
+    final dir = await getApplicationSupportDirectory();
+    final safe = materialTitle.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final d = Directory(p.join(dir.path, 'asr', 'checkpoints', '${safe}_$modelName'));
+    if (!d.existsSync()) await d.create(recursive: true);
+    return d;
+  }
+
+  static String _chunkPath(Directory dir, int index) => p.join(dir.path, 'chunk_$index.json');
+
+  static Future<Set<int>> _loadCompleted(Directory dir, int total) async {
+    final done = <int>{};
+    for (var i = 0; i < total; i++) {
+      final f = File(_chunkPath(dir, i));
+      if (!f.existsSync()) continue;
+      try {
+        final decoded = jsonDecode(f.readAsStringSync());
+        if (decodeChunkCheckpoint(decoded).isNotEmpty) done.add(i);
+      } catch (_) {}
+    }
+    return done;
+  }
+
+  /// 切出一个识别窗口 wav，返回路径（调用方负责删）。
+  static Future<String> _slice(String fullWav, AsrChunk chunk, String outPath) async {
+    final session = await FFmpegKit.execute(sliceAudioCommand(fullWav, outPath, chunk));
+    final rc = await session.getReturnCode();
+    if (!ReturnCode.isSuccess(rc)) throw Exception('切段 ${chunk.index} 失败');
+    if (!File(outPath).existsSync() || File(outPath).lengthSync() < 44) {
+      throw Exception('切段 ${chunk.index} 结果为空');
+    }
+    return outPath;
+  }
+
+  /// 识别单个窗口：切 wav → whisper → 平移到全局 → 归属区间过滤 → 写断点。
+  static Future<List<SubtitleCue>> _transcribeChunk(
+    String fullWav,
+    String baseName,
+    AsrChunk chunk, {
+    required WhisperModel model,
+    required Directory ckDir,
+    void Function(String)? onProgress,
+  }) async {
+    final out = p.join(p.dirname(fullWav), '${baseName}_seg${chunk.index}.wav');
+    final ckFile = File(_chunkPath(ckDir, chunk.index));
+    try {
+      await _slice(fullWav, chunk, out);
+      final raw = await transcribe(
+        out,
+        model: model,
+        clampTo: chunk.windowLength,
+        onProgress: onProgress,
+      );
+      final shifted = shiftCues(raw, chunk.windowStart);
+      final kept = cuesInRange(shifted, chunk);
+      if (kept.isEmpty) throw Exception('段 ${chunk.index} 未识别出文字');
+      await ckFile.writeAsString(encodeChunkCheckpoint(kept), flush: true);
+      return kept;
+    } finally {
+      try {
+        if (File(out).existsSync()) File(out).deleteSync();
+      } catch (_) {}
+    }
+  }
+
   /// 完整流程：视频 → wav → 字幕段落 → SRT 文本。
+  /// 短视频走整段识别（行为不变）；长视频按 5 分钟重叠切段 + 断点续跑。
   /// [cleanupAudio] 识别完成后是否删除临时 wav（默认删，省空间）。
   static Future<({String srt, List<SubtitleCue> cues})> generateFromVideo(
     String mediaPath, {
@@ -187,12 +268,48 @@ class SubtitleService {
     void Function(String)? onProgress,
     bool cleanupAudio = true,
   }) async {
-    final wav = await audioTempPath(title ?? p.basename(mediaPath));
+    final name = title ?? p.basename(mediaPath);
+    final wav = await audioTempPath(name);
     onProgress?.call('抽取音轨…');
     await extractAudio(mediaPath, wav);
     try {
-      final cues = await transcribe(wav, model: model, clampTo: clampTo, onProgress: onProgress);
+      final total = await probeDuration(wav);
+      final chunks = total == null ? const <AsrChunk>[] : planAsrChunks(total);
+      if (chunks.length <= 1) {
+        final cues = await transcribe(wav, model: model, clampTo: clampTo, onProgress: onProgress);
+        if (cues.isEmpty) throw Exception('未识别出字幕（音频可能无人声或声音太小）');
+        return (srt: cuesToSrt(cues), cues: cues);
+      }
+
+      // 长视频：逐段识别 + 断点续跑 + 失败重试一次。
+      onProgress?.call('长视频分 ${chunks.length} 段识别，可中断续跑…');
+      final base = p.basenameWithoutExtension(wav);
+      final ckDir = await checkpointDir(name, model.modelName);
+      final completed = await _loadCompleted(ckDir, chunks.length);
+      final todo = pendingChunks(chunks.length, completed);
+      for (final index in todo) {
+        final chunk = chunks[index];
+        onProgress?.call('识别第 ${index + 1}/${chunks.length} 段（已完成 ${completed.length} 段）…');
+        try {
+          await _transcribeChunk(wav, base, chunk, model: model, ckDir: ckDir, onProgress: onProgress);
+        } catch (e) {
+          final kind = classifyAsrFailure('$e', hasCues: false);
+          if (!canRetry(kind)) rethrow;
+          onProgress?.call('第 ${index + 1} 段网络抖动，重试一次…');
+          await _transcribeChunk(wav, base, chunk, model: model, ckDir: ckDir, onProgress: onProgress);
+        }
+      }
+
+      // 读回全部断点（含之前完成的），按段号合并成整条时间轴。
+      final allDone = await _loadCompleted(ckDir, chunks.length);
+      final perChunk = <List<SubtitleCue>>[];
+      for (var i = 0; i < chunks.length; i++) {
+        final decoded = jsonDecode(File(_chunkPath(ckDir, i)).readAsStringSync());
+        perChunk.add(decodeChunkCheckpoint(decoded));
+      }
+      final cues = stitchChunkCues(perChunk);
       if (cues.isEmpty) throw Exception('未识别出字幕（音频可能无人声或声音太小）');
+      onProgress?.call('合并 ${allDone.length} 段完成，共 ${cues.length} 句…');
       return (srt: cuesToSrt(cues), cues: cues);
     } finally {
       if (cleanupAudio) {

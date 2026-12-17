@@ -5,7 +5,8 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';import 'package:just_audio/just_audio.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -18,6 +19,7 @@ import '../models.dart';
 import '../settings.dart';
 import '../srt.dart';
 import '../tts_service.dart';
+import '../widgets/vocab_sheet.dart';
 import '../widgets/word_sheet.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -547,10 +549,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  Future<void> _explainCurrent() async {
+  // 全局按钮：解析当前播放句。
+  void _explainCurrent() => _explainAt(_cur);
+
+  /// 解析指定句。[idx] 由调用方在打开弹窗时快照，播放继续推进也不会写错句。
+  Future<void> _explainAt(int idx) async {
     if (_subs.isEmpty) return;
-    final line = _subs[_cur];
-    final idx = _cur; // 弹窗打开时快照，播放继续推进也不会写错句
+    if (idx < 0 || idx >= _subs.length) return;
+    final line = _subs[idx];
     final saved = await AppDb.instance.getAnalysis(widget.item.id!, idx);
     await showModalBottomSheet(
       context: context,
@@ -572,6 +578,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
           }
         },
       ),
+    );
+  }
+
+  /// 全篇词汇表：用当前字幕正文实时分析，点词跳回原句。
+  Future<void> _openVocabSheet() async {
+    if (_subs.isEmpty) return;
+    final cards = await AppDb.instance.listWords();
+    if (!mounted) return;
+    final saved = cards.map((c) => c.word.toLowerCase()).toSet();
+    await showVocabSheet(
+      context,
+      lines: _subs.map((s) => s.text).toList(),
+      savedWords: saved,
+      onJumpToLine: (idx) {
+        if (!mounted) return;
+        if (idx < 0 || idx >= _subs.length) return;
+        setState(() => _cur = idx);
+        _seek(_subs[idx].start + Duration(milliseconds: _subOffsetMs));
+      },
     );
   }
 
@@ -819,6 +844,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 avatar: const Icon(Icons.auto_awesome, size: 18),
                                 label: const Text('AI 句解'),
                                 onPressed: _subs.isEmpty ? null : _explainCurrent,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.spellcheck, size: 18),
+                                label: const Text('全篇词汇'),
+                                onPressed: _subs.isEmpty ? null : _openVocabSheet,
                               ),
                             ],
                           ),
@@ -1368,6 +1398,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           padding: const EdgeInsets.only(left: 6),
                           child: Icon(Icons.volume_up, size: 14, color: cs.primary),
                         ),
+                      const Spacer(),
+                      // 每句 AI 解析：显式传本行号 i，与整行 seek / 点词查词分层。
+                      GestureDetector(
+                        onTap: () => _explainAt(i),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.auto_awesome, size: 13, color: cs.primary),
+                              const SizedBox(width: 2),
+                              Text('AI', style: TextStyle(fontSize: 11, color: cs.primary)),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 2),
