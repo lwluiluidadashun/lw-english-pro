@@ -1,46 +1,48 @@
-// 资源导航纯函数测试：清单完整性、分类过滤、URL 合法性、搜索。
+// 可达源常量测试：内置源只准用实测可达、匿名无签名的端点；不再有 11 条假书签。
 library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:engpro/resources.dart';
 
 void main() {
-  test('清单非空且每条都有名称/URL/分类', () {
-    final all = allResources();
-    expect(all.isNotEmpty, true);
-    for (final r in all) {
-      expect(r.name.isNotEmpty, true);
-      expect(r.url.isNotEmpty, true);
-      expect(r.note.isNotEmpty, true);
-      expect(r.category, isNotNull);
+  test('内置 feed 端点只包含实测可达的 B站匿名接口', () {
+    expect(kBuiltInFeedUrls.length, 2);
+    for (final u in kBuiltInFeedUrls) {
+      expect(u.startsWith('https://api.bilibili.com/x/web-interface/'), true,
+          reason: '不是匿名可达端点: $u');
+    }
+    final joined = kBuiltInFeedUrls.join(' ');
+    expect(joined.contains('youtube'), false);
+    expect(joined.contains('ted.com'), false);
+    expect(joined.contains('bbci.co.uk'), false);
+    expect(joined.contains('acast'), false);
+    expect(joined.contains('/wbi/'), false, reason: 'WBI 签名接口匿名会 -352');
+    expect(joined.contains('/space/'), false, reason: '空间接口匿名会 -799');
+  });
+
+  test('请求头带浏览器 UA 与 Referer（自定义后缀会触发 -352 风控）', () {
+    final ua = kBiliRequestHeaders['User-Agent'] ?? '';
+    expect(ua.contains('Mozilla/5.0'), true);
+    expect(ua.contains('EngPro'), false);
+    expect(kBiliRequestHeaders['Referer'], 'https://www.bilibili.com/');
+  });
+
+  test('可达源说明只做文字说明，不带可点的假链接', () {
+    expect(kReachableSources.isNotEmpty, true);
+    for (final s in kReachableSources) {
+      expect(s.name.isNotEmpty, true);
+      expect(s.detail.isNotEmpty, true);
+      expect(s.detail.contains('http://'), false);
+      expect(s.detail.contains('https://'), false);
     }
   });
 
-  test('所有 URL 都是 http/https', () {
-    for (final r in allResources()) {
-      expect(r.url.startsWith('https://') || r.url.startsWith('http://'), true,
-          reason: '${r.name} 的 URL 非法: ${r.url}');
-    }
-  });
-
-  test('按分类过滤', () {
-    final ted = resourcesByCategory(ResourceCategory.ted);
-    expect(ted.isNotEmpty, true);
-    expect(ted.every((r) => r.category == ResourceCategory.ted), true);
-  });
-
-  test('搜索按名称与说明匹配，忽略大小写', () {
-    final r = searchResources('TED');
-    expect(r.isNotEmpty, true);
-    expect(searchResources('ted').length, r.length);
-    expect(searchResources('不存在的关键词').isEmpty, true);
-  });
-
-  test('分类列表包含主要几类', () {
-    final cats = allResources().map((r) => r.category).toSet();
-    expect(cats.contains(ResourceCategory.ted), true);
-    expect(cats.contains(ResourceCategory.youtube), true);
-    expect(cats.contains(ResourceCategory.bilibili), true);
-    expect(cats.contains(ResourceCategory.news), true);
+  test('开源资源说明点名真实存在的资源，且写明境外实测不可达', () {
+    final joined = kOpenResourceNotes.join('\n');
+    expect(joined, contains('LibriSpeech'));
+    expect(joined, contains('LibriVox'));
+    expect(joined, contains('Common Voice'));
+    expect(joined, contains('awesome-english'));
+    expect(joined, contains('不可达'));
   });
 }

@@ -47,6 +47,42 @@ class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
     );
   }
 
+  /// 在线路径把提示词拆成 system（格式要求）+ user（句子列表），
+  /// 这里把发出去的原文摊开给用户看，不再只藏在代码里。
+  Future<void> _viewPrompt() async {
+    final cut = widget.prompt.indexOf('句子如下：');
+    final systemPart = cut > 0 ? widget.prompt.substring(0, cut) : widget.prompt;
+    await showDialog<void>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('在线解析发出的提示词'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('system（格式要求）：', style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(systemPart),
+              const SizedBox(height: 10),
+              Text('user：句子如下：+ 带行号的 ${widget.lineCount} 句字幕原文',
+                  style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: widget.prompt));
+              if (dctx.mounted) Navigator.pop(dctx);
+            },
+            child: const Text('复制全文'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(dctx), child: const Text('关闭')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _pickResultFile() async {
     setState(() {
       _importing = true;
@@ -130,6 +166,12 @@ class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
                 context,
                 (rawText: '__ONLINE__', source: 'online'),
               ),
+            ),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.visibility_outlined, size: 16),
+              label: const Text('查看提示词'),
+              onPressed: _viewPrompt,
             ),
           ] else if (_tab == 2) ...[
             const Text('用手机本地的 Qwen2.5 模型逐句解析语法，完全离线。'

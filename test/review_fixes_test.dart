@@ -154,18 +154,20 @@ world
   });
 
   group('P0-6 备份/恢复/级联删除', () {
-    test('导出结构必须包含 analyses 与 version 3', () {
+    test('导出结构必须包含 analyses、sub_translations 与 version 4', () {
       final payload = buildBackupPayload(
         materials: const [],
         words: const [],
         stats: const [],
         sentences: const [],
         analyses: const [],
+        subTranslations: const [],
         now: DateTime(2026, 12, 16),
       );
       expect(payload.containsKey('analyses'), true);
-      expect(payload['version'], 3);
+      expect(payload['version'], 4);
       expect(payload['analyses'], isA<List>());
+      expect(payload['sub_translations'], isA<List>());
     });
 
     test('导入材料必须是真插入而非只报数字', () {
@@ -181,8 +183,9 @@ world
       expect(r.reportedCount, 1); // 报告数 = 真插入数，不是 incoming.length
     });
 
-    test('删除资料必须级联三张子表', () {
-      expect(cascadeDeleteTablesFor(7), containsAll(['words', 'analyses', 'saved_sentences']));
+    test('删除资料必须级联四张子表', () {
+      expect(cascadeDeleteTablesFor(7),
+          containsAll(['words', 'analyses', 'saved_sentences', 'sub_translations']));
       expect(cascadeDeleteWhereArgs(7), [7]);
     });
   });

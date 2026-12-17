@@ -89,7 +89,7 @@ class _HomeShellState extends State<HomeShell> {
         body = const LibraryScreen();
         break;
       case 1:
-        body = const ResourcesScreen();
+        body = ResourcesScreen(onGoLibrary: () => setState(() => _index = 0));
         break;
       case 2:
         body = const ReviewScreen();

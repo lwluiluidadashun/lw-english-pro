@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'ai_request.dart';
 import 'models.dart';
 
 /// 备份载荷组装（纯函数，便于断言 analyses 与 version 必存在）。
@@ -9,16 +10,19 @@ Map<String, dynamic> buildBackupPayload({
   required Iterable stats,
   required Iterable sentences,
   required Iterable analyses,
+  required Iterable subTranslations,
   required DateTime now,
 }) => {
   'app': 'engpro',
-  'version': 3,
+  // v4：备份带上已持久化的 AI 译文，否则「重开还在」但备份恢复后仍然丢。
+  'version': 4,
   'exported_at': now.toIso8601String(),
   'materials': materials.toList(),
   'words': words.toList(),
   'daily_stats': stats.toList(),
   'saved_sentences': sentences.toList(),
   'analyses': analyses.toList(),
+  'sub_translations': subTranslations.toList(),
 };
 
 /// 导入材料计划：按 media_path 去重，返回真正要插入的行与报告数。
@@ -80,8 +84,9 @@ Map<String, dynamic>? remapBackupChildRow(
 }
 
 /// 删除资料时必须级联清理的子表。
-List<String> cascadeDeleteTablesFor(int materialId) =>
-    materialId > 0 ? ['words', 'analyses', 'saved_sentences'] : const [];
+List<String> cascadeDeleteTablesFor(int materialId) => materialId > 0
+    ? ['words', 'analyses', 'saved_sentences', 'sub_translations']
+    : const [];
 
 List<int> cascadeDeleteWhereArgs(int materialId) =>
     materialId > 0 ? [materialId] : const [];
@@ -103,7 +108,7 @@ class AppDb {
     final dir = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dir, 'engpro.db'),
-      version: 4,
+      version: 5,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE materials(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -130,6 +135,12 @@ class AppDb {
           material_id INTEGER, line_index INTEGER, text TEXT,
           translation TEXT DEFAULT '', time_ms INTEGER DEFAULT 0,
           created_at INTEGER,
+          UNIQUE(material_id, line_index))''');
+        await d.execute('''CREATE TABLE sub_translations(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          material_id INTEGER, line_index INTEGER,
+          translation TEXT NOT NULL, source_text TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER,
           UNIQUE(material_id, line_index))''');
       },
       onUpgrade: (d, from, to) async {
@@ -162,6 +173,16 @@ class AppDb {
               await d.execute(sql);
             } catch (_) {}
           }
+        }
+        if (from < 5) {
+          try {
+            await d.execute('''CREATE TABLE sub_translations(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              material_id INTEGER, line_index INTEGER,
+              translation TEXT NOT NULL, source_text TEXT NOT NULL DEFAULT '',
+              updated_at INTEGER,
+              UNIQUE(material_id, line_index))''');
+          } catch (_) {}
         }
       },
     );
@@ -292,6 +313,57 @@ class AppDb {
         where: 'material_id = ? AND line_index = ?', whereArgs: [materialId, lineIndex]);
   }
 
+  // ---------- sub_translations（AI 生成的中文译文，重开不再重做） ----------
+
+  /// 读取整份资料已持久化的 AI 译文：行号 → (保存时英文原句, 中文)。
+  Future<Map<int, SavedTranslation>> listTranslations(int materialId) async {
+    final d = await db;
+    final rows = await d.query('sub_translations',
+        where: 'material_id = ?', whereArgs: [materialId]);
+    final out = <int, SavedTranslation>{};
+    for (final r in rows) {
+      final t = (r['translation'] ?? '').toString();
+      if (t.trim().isEmpty) continue;
+      out[(r['line_index'] ?? 0) as int] =
+          SavedTranslation((r['source_text'] ?? '').toString(), t);
+    }
+    return out;
+  }
+
+  /// 批量 upsert 译文（单事务）。[lines] 是当前字幕英文原文，按行号一起存，
+  /// 换字幕后 `planTranslationOverlay` 才能判出「旧译文不该串到新句子上」。
+  /// 空译文不写，避免把已有译文清掉。
+  Future<void> saveTranslationBatch(
+    int materialId,
+    Map<int, String> items, {
+    required List<String> lines,
+  }) async {
+    final clean = {
+      for (final e in items.entries)
+        if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
+    };
+    if (clean.isEmpty) return;
+    final d = await db;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await d.transaction((txn) async {
+      final batch = txn.batch();
+      for (final e in clean.entries) {
+        batch.insert(
+          'sub_translations',
+          {
+            'material_id': materialId,
+            'line_index': e.key,
+            'translation': e.value,
+            'source_text': e.key >= 0 && e.key < lines.length ? lines[e.key] : '',
+            'updated_at': now,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   // ---------- words ----------
   Future<List<WordCard>> listWords() async {
     final d = await db;
@@ -417,6 +489,7 @@ class AppDb {
       stats: await d.query('daily_stats'),
       sentences: await d.query('saved_sentences'),
       analyses: await d.query('analyses'),
+      subTranslations: await d.query('sub_translations'),
       now: DateTime.now(),
     );
   }
@@ -480,7 +553,7 @@ class AppDb {
         }
         stats++;
       }
-      for (final key in ['saved_sentences', 'analyses']) {
+      for (final key in ['saved_sentences', 'analyses', 'sub_translations']) {
         final rows = (data[key] as List?) ?? [];
         for (final raw in rows) {
           final m = remapBackupChildRow((raw as Map).cast<String, dynamic>(), idMap);

@@ -229,3 +229,12 @@ bool needRoughJump({
   if (indexGap == 0 || estimatedItemHeight <= 0 || viewportHeight <= 0) return false;
   return indexGap.abs() * estimatedItemHeight > viewportHeight * 1.5;
 }
+
+/// 耗时显示：让真机能直接量出「在线 vs 端侧」快慢，不靠猜。
+/// 在线整篇一次请求、端侧逐句推理，秒/句是可比的口径。
+String formatElapsed(int ms, int lines) {
+  final sec = (ms / 1000).toStringAsFixed(1);
+  if (lines <= 0) return '用时 $sec 秒';
+  final per = (ms / 1000 / lines).toStringAsFixed(1);
+  return '用时 $sec 秒（$per 秒/句，共 $lines 句）';
+}

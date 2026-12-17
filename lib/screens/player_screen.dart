@@ -13,6 +13,7 @@ import 'package:record/record.dart';
 import 'package:video_player/video_player.dart';
 
 import '../ai.dart';
+import '../ai_request.dart';
 import '../analysis.dart';
 import '../db.dart';
 import '../learning.dart';
@@ -23,6 +24,7 @@ import '../srt.dart';
 import '../tts_service.dart';
 import '../whole_analysis.dart';
 import '../widgets/whole_analysis_sheet.dart';
+import '../widgets/whole_analysis_overview_sheet.dart';
 import '../widgets/vocab_sheet.dart';
 import '../widgets/word_sheet.dart';
 
@@ -115,8 +117,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (sp != null && sp.isNotEmpty && File(sp).existsSync()) {
       final text = await File(sp).readAsString();
       _subs = parseSubtitles(text);
+      // 重开时把已落库的 AI 译文叠加回来：只补 SRT 原本没有中文的行，
+      // 双语 SRT 自带译文是原始素材，不被覆盖。
+      await _overlaySavedTranslations();
       _lastCenteredIdx = -1;
       _recalcLineHeight();
+    }
+  }
+
+  /// 三条 AI 译文路径统一在这里落库，避免「重开又要汉化一次」。
+  Future<void> _persistTranslations(Map<int, String> items) async {
+    final id = widget.item.id;
+    if (id == null || items.isEmpty) return;
+    try {
+      await AppDb.instance.saveTranslationBatch(
+        id,
+        items,
+        lines: _subs.map((s) => s.text).toList(),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('译文保存失败：下次打开可能需要重新翻译')),
+        );
+      }
+    }
+  }
+
+  Future<void> _overlaySavedTranslations() async {
+    final id = widget.item.id;
+    if (id == null || _subs.isEmpty) return;
+    try {
+      final saved = await AppDb.instance.listTranslations(id);
+      if (saved.isEmpty) return;
+      final plan = planTranslationOverlay(
+        lineCount: _subs.length,
+        existing: _subs.map((s) => s.translation).toList(),
+        texts: _subs.map((s) => s.text).toList(),
+        saved: saved,
+      );
+      for (final e in plan.entries) {
+        _subs[e.key].translation = e.value;
+      }
+    } catch (_) {
+      // 读库失败不阻断字幕显示，保持 SRT 原样。
     }
   }
 
@@ -573,16 +617,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
         materialId: widget.item.id!,
         savedPayload: saved,
         onTranslated: (t) {
-          if (mounted) {
-            final target = stableExplainIndex(
-              openIndex: idx,
-              currentIndex: _cur,
-              length: _subs.length,
-            );
-            setState(() => _subs[target].translation = t);
-          }
+          final target = stableExplainIndex(
+            openIndex: idx,
+            currentIndex: _cur,
+            length: _subs.length,
+          );
+          if (mounted) setState(() => _subs[target].translation = t);
+          // 落库与弹窗解耦：写库失败由 _persistTranslations 自己如实提示。
+          unawaited(_persistTranslations({target: t}));
         },
       ),
+    );
+  }
+
+  /// 整篇解析一览：列出已解析的句子，点条目跳回该句并打开句解弹窗。
+  Future<void> _openAnalysisOverview() async {
+    if (_subs.isEmpty || widget.item.id == null) return;
+    await showWholeAnalysisOverviewSheet(
+      context,
+      materialId: widget.item.id!,
+      lineCount: _subs.length,
+      lines: _subs.map((s) => s.text).toList(),
+      onJumpToLine: (idx) async {
+        if (!mounted || idx < 0 || idx >= _subs.length) return;
+        setState(() => _cur = idx);
+        await _seek(_subs[idx].start + Duration(milliseconds: _subOffsetMs));
+        if (mounted) await _explainAt(idx);
+      },
     );
   }
 
@@ -627,6 +688,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     );
 
+    final sw = Stopwatch()..start();
     try {
       Map<int, AnalysisResult> map;
       if (picked.rawText == '__ONDEVICE__') {
@@ -646,7 +708,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
             )));
       } else {
         final raw = picked.rawText == '__ONLINE__'
-            ? await AiService.sendPrompt(systemPart, userPart)
+            ? await AiService.sendPrompt(
+                systemPart,
+                userPart,
+                // 整篇长 JSON：按句数放宽超时并给输出上限，避免半截结果。
+                maxTokens: wholeMaxTokens(lines.length),
+                timeoutSeconds: wholeTimeoutSeconds(lines.length),
+              )
             : picked.rawText;
         map = parseWholeAnalysis(raw, lineCount: lines.length);
       }
@@ -660,6 +728,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (e.value.translation.isNotEmpty) translations[e.key] = e.value.translation;
       }
       await AppDb.instance.saveAnalysesBatch(id, payloads, source: picked.source);
+      await _persistTranslations(translations);
+      sw.stop();
       if (mounted) {
         setState(() {
           for (final e in translations.entries) {
@@ -667,11 +737,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
           }
         });
         Navigator.of(context).pop();
+        // 来源写清楚：在线整篇一次请求 / 端侧逐句推理 / 导入只是解析回填，三者耗时不可混读。
+        final label = switch (picked.source) {
+          'online' => '在线·豆包',
+          'ondevice' => '端侧模型',
+          _ => '导入结果',
+        };
+        final hint = completionHint(map.length, lines.length);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('全篇解析完成：已回填 ${map.length} 句')),
+          SnackBar(
+            content: Text('全篇解析完成（$label）：已回填 ${map.length} 句，'
+                '${formatElapsed(sw.elapsedMilliseconds, lines.length)}'
+                '${hint == null ? '' : '；$hint'}'),
+            duration: const Duration(seconds: 6),
+          ),
         );
       }
     } catch (e) {
+      sw.stop();
       if (mounted) {
         Navigator.of(context).pop();
         await showDialog<void>(
@@ -715,22 +798,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       ),
     );
+    final sw = Stopwatch()..start();
     try {
       final translated = await OnDeviceLlmService.translateBatch(
         lines,
         onProgress: (stage, _) => progress.value = stage,
       );
+      sw.stop();
       if (!mounted) return;
+      final items = <int, String>{
+        for (var i = 0; i < translated.length && i < _subs.length; i++)
+          if (translated[i].isNotEmpty) i: translated[i],
+      };
+      await _persistTranslations(items);
       setState(() {
-        for (var i = 0; i < translated.length && i < _subs.length; i++) {
-          if (translated[i].isNotEmpty) _subs[i].translation = translated[i];
-        }
+        for (final e in items.entries) _subs[e.key].translation = e.value;
       });
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('端侧翻译完成：${translated.where((t) => t.isNotEmpty).length} 句')),
+        SnackBar(
+          content: Text('端侧翻译完成：${translated.where((t) => t.isNotEmpty).length} 句，'
+              '${formatElapsed(sw.elapsedMilliseconds, lines.length)}'),
+          duration: const Duration(seconds: 6),
+        ),
       );
     } catch (e) {
+      sw.stop();
       if (!mounted) return;
       Navigator.of(context).pop();
       await showDialog<void>(
@@ -1017,6 +1110,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 avatar: const Icon(Icons.auto_stories, size: 18),
                                 label: const Text('全篇解析'),
                                 onPressed: _subs.isEmpty ? null : _openWholeAnalysis,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.list_alt, size: 18),
+                                label: const Text('解析一览'),
+                                onPressed: _subs.isEmpty ? null : _openAnalysisOverview,
                               ),
                               ActionChip(
                                 avatar: const Icon(Icons.translate, size: 18),
@@ -1659,7 +1757,13 @@ class _ExplainSheet extends StatefulWidget {
 }
 
 class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  // 已有保存结果就直接停在「结果」页，别让用户以为导入完没生效；
+  // 没有结果时仍停在「在线解析」，不逼用户多点一次。
+  late final TabController _tabs = TabController(
+    length: 3,
+    vsync: this,
+    initialIndex: (widget.savedPayload != null && widget.savedPayload!.isNotEmpty) ? 2 : 0,
+  );
   AnalysisResult? _data;
   String? _error;
   bool _loading = false;
@@ -1685,6 +1789,31 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
     _tabs.dispose();
     _importCtrl.dispose();
     super.dispose();
+  }
+
+  /// 让「发出去的提示词」在 App 内可见，不再只存在于代码里。
+  Future<void> _showExplainPrompt() async {
+    final p = AiService.explainSystemPrompt;
+    await showDialog<void>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('本次在线解析的提示词'),
+        content: SingleChildScrollView(child: Text(p)),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: p));
+              if (dctx.mounted) Navigator.pop(dctx);
+            },
+            child: const Text('复制'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dctx),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _save(AnalysisResult r, String source) async {
@@ -1822,6 +1951,14 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
           label: Text(_loading ? '解析中…' : '在线解析'),
         ),
         const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _showExplainPrompt,
+            icon: const Icon(Icons.visibility_outlined, size: 16),
+            label: const Text('查看本次提示词'),
+          ),
+        ),
         Text('不联网也能用：切到「离线导入」页，把豆包等 AI 生成的解析结果粘进来。',
             style: dt.bodySmall?.copyWith(color: cs.outline, height: 1.5)),
         if (_error != null) ...[
