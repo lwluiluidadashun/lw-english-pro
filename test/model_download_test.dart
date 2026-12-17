@@ -20,6 +20,21 @@ void main() {
       expect(expectedModelBytes('base'), 147951465);
       expect(expectedModelBytes('unknown'), 0);
     });
+
+    test('扩展档位 small/medium/large 字节数（hf-mirror HEAD 实测）', () {
+      expect(expectedModelBytes('small'), 487601967);
+      expect(expectedModelBytes('medium'), 1533763059);
+      expect(expectedModelBytes('large-v1'), 3094623691);
+      expect(expectedModelBytes('large-v2'), 3094623691);
+    });
+
+    test('档位清单含 6 档且都有展示文案', () {
+      final names = allWhisperModels();
+      expect(names.length, 6);
+      for (final n in names) {
+        expect(whisperModelLabel(n).isNotEmpty, true);
+      }
+    });
   });
 
   group('本地模型文件状态判定', () {
@@ -84,8 +99,8 @@ void main() {
       expect(ui.contains('首次下载模型可能需要几分钟'), isFalse);
     });
 
-    test('选模型文案说明首次需联网下模型', () {
-      expect(ui.contains('首次需联网下模型'), isTrue);
+    test('选模型文案说明首次需下载且每模型只下一次', () {
+      expect(ui.contains('首次使用时下载一次'), isTrue);
     });
   });
 }

@@ -14,10 +14,10 @@ import '../subtitle_service.dart';
 import '../thumbnail.dart';
 import '../thumbnail_service.dart';
 import '../auto_subtitle.dart';
+import '../model_download.dart';
 import '../widgets/link_import_sheet.dart';
 import '../widgets/ocr_region_sheet.dart';
 import '../ocr_service.dart';
-import '../ocr_logic.dart' show OcrRegion;
 import 'player_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -235,29 +235,56 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  /// 档位名 → WhisperModel 枚举（large 两版分别映射）。
+  WhisperModel _whisperModelFromName(String name) => switch (name) {
+        'tiny' => WhisperModel.tiny,
+        'base' => WhisperModel.base,
+        'small' => WhisperModel.small,
+        'medium' => WhisperModel.medium,
+        'large-v1' => WhisperModel.largeV1,
+        'large-v2' => WhisperModel.largeV2,
+        _ => WhisperModel.base,
+      };
+
   Future<void> _autoSubtitle(MaterialItem m) async {
     if (_busy) return;
     if (m.id == null) return;
 
-    // 选模型：tiny 快（约 75MB），base 准（约 142MB），模型只首次下载到 App 内。
-    final model = await showDialog<WhisperModel>(
+    // 选模型：6 档从快到准；体积越大越准但手机端越慢，默认 base。
+    final modelName = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('自动生成英文字幕'),
-        content: const Text(
-          '从视频声音识别英文字幕；识别全程在手机本地完成，不联网、不上传，首次需联网下模型。\n\n'
-          '· tiny：更快，约 75MB，适合清晰演讲\n'
-          '· base：更准，约 142MB，适合口音/嘈杂\n\n'
-          '每个模型只在首次使用时下载一次，换视频不用重下。',
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('选识别模型：越靠后越准、体积越大、手机端越慢。'
+                  '每个模型只在首次使用时下载一次。',
+                  style: TextStyle(fontSize: 13)),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: allWhisperModels().map((n) => ListTile(
+                        dense: true,
+                        title: Text(whisperModelLabel(n)),
+                        onTap: () => Navigator.pop(context, n),
+                      )).toList(),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, null), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(context, WhisperModel.base), child: const Text('base 更准')),
-          FilledButton(onPressed: () => Navigator.pop(context, WhisperModel.tiny), child: const Text('tiny 更快')),
         ],
       ),
     );
-    if (model == null || !mounted) return;
+    if (modelName == null || !mounted) return;
+    final model = _whisperModelFromName(modelName);
 
     final progress = ValueNotifier<String>('准备中…');
     // 进度弹窗：不可点背景关闭，避免用户中途走开后 still running。
@@ -339,8 +366,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> _ocrSubtitle(MaterialItem m) async {
     if (_busy || m.id == null) return;
 
-    // 1) 框选区域（全屏页，单独弹）。
-    final picked = await Navigator.push<({OcrRegion region, String previewText})>(
+    // 1) 双框选区域：英文行 + 中文行（全屏页，单独弹）。
+    final picked = await Navigator.push<OcrRegionResult>(
       context,
       MaterialPageRoute(
         builder: (_) => OcrRegionSheet(
@@ -375,10 +402,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     setState(() => _busy = true);
     try {
-      final result = await OcrService.generateFromVideo(
+      final result = await OcrService.generateBilingualFromVideo(
         m.mediaPath,
         tag: '${m.title}_ocr',
-        region: picked.region,
+        regions: picked.regions,
         cancelled: () => false,
         onProgress: (stage, _) => progress.value = stage,
       );
@@ -392,9 +419,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           context: context,
           builder: (_) => AlertDialog(
             title: const Text('画面字幕识别完成'),
-            content: Text('抽帧 ${result.frameCount} 张，识别到 ${result.cues.length} 句。\n\n'
-                '来源：画面文字识别（离线）\n'
-                '已关联到《${m.title}》，点开即可逐句精听。\n\n'
+            content: Text('抽帧 ${result.frameCount} 张，识别到 ${result.pairs.length} 句'
+                '（中文 ${result.pairs.where((x) => x.zh != null).length} 句）。\n\n'
+                '来源：画面双语识别（离线，英文框+中文框）\n'
+                '已关联到《${m.title}》，点开即可逐句精听，英文下方显示对应中文。\n\n'
                 '画面文字可能有个别错字，建议对照原片抽查；机器结果不改写原文。'),
             actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('好的'))],
           ),

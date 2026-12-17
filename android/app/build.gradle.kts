@@ -49,3 +49,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // 双语硬字幕 OCR：中文 bundled 模型（不依赖 GMS，国内 ROM 可用）。
+    // 插件默认只打拉丁模型，中文需显式引入；其余语种仍由 proguard-rules.pro 抑制。
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+}

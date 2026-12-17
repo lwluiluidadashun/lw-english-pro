@@ -5,7 +5,9 @@ import '../download_service.dart';
 
 /// 链接导入页：粘贴视频链接 → 下载到 App → 可选一并下载字幕
 class LinkImportSheet extends StatefulWidget {
-  const LinkImportSheet({super.key});
+  /// 可选的预填链接（从资源导航页带入）。
+  final String? initialUrl;
+  const LinkImportSheet({super.key, this.initialUrl});
 
   @override
   State<LinkImportSheet> createState() => _LinkImportSheetState();
@@ -35,6 +37,14 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
       }
     } catch (e) {
       if (mounted) setState(() => _error = '打不开浏览器：$e');
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialUrl != null && widget.initialUrl!.isNotEmpty) {
+      _ctrl.text = widget.initialUrl!;
     }
   }
 

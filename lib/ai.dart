@@ -69,6 +69,13 @@ class AiService {
     }
   }
 
+  /// 通用提示词调用（全篇解析等场景）：[system] 放格式要求，[user] 放材料。
+  static Future<String> sendPrompt(String system, String user, {double temperature = 0.3}) =>
+      _chat([
+        {'role': 'system', 'content': system},
+        {'role': 'user', 'content': user},
+      ], temperature: temperature);
+
   static String _stripFences(String s) {
     var t = s.trim();
     if (t.startsWith('```')) {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'db.dart';
 import 'dict.dart';
 import 'screens/library_screen.dart';
+import 'screens/resources_screen.dart';
 import 'screens/review_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
@@ -88,9 +89,12 @@ class _HomeShellState extends State<HomeShell> {
         body = const LibraryScreen();
         break;
       case 1:
-        body = const ReviewScreen();
+        body = const ResourcesScreen();
         break;
       case 2:
+        body = const ReviewScreen();
+        break;
+      case 3:
         body = const StatsScreen();
         break;
       default:
@@ -103,6 +107,7 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: '学习'),
+          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: '资源'),
           NavigationDestination(icon: Icon(Icons.style_outlined), selectedIcon: Icon(Icons.style), label: '复习'),
           NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights), label: '统计'),
           NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: '设置'),

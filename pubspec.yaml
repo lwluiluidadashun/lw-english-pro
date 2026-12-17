@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.5.0+21
+version: 2.6.0+22
 
 environment:
   sdk: ^3.14.3
@@ -52,6 +52,8 @@ dependencies:
   ffmpeg_kit_flutter_new_min: ^5.0.0
   # 硬字幕 OCR 兜底：ML Kit Text Recognition v2（Android 默认 bundled 拉丁模型，不依赖 GMS）
   google_mlkit_text_recognition: ^1.0.3
+  # 端侧 GGUF 推理：英→中翻译（Hy-MT2）+ 语法解析（Qwen2.5-0.5B），模型按需下载不进包
+  llamadart: ^0.31.0
 
 dev_dependencies:
   flutter_test:
@@ -107,3 +109,15 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# 端侧 GGUF 只保留必需的 CPU 后端：裁掉 LiteRT-LM / Vulkan / OpenCL / 多余 CPU 变体，
+# 避免把 137MB native so 全打进包（v2.6.0 首版 200MB，裁剪目标 ~115MB）。
+hooks:
+  user_defines:
+    llamadart:
+      llamadart_native_runtimes: [llama_cpp]
+      llamadart_native_backends:
+        platforms:
+          android-arm64: [cpu]
+          android-arm: [cpu]
+          android-x64: [cpu]

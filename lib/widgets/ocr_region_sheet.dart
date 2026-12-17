@@ -1,5 +1,6 @@
-/// 硬字幕 OCR 的框选页面：在视频预览帧上拖矩形框，只把框内区域送 OCR。
-/// 手势判定走 ocr_logic.dart 的纯函数，本文件只负责绘制与转发。
+/// 双语硬字幕 OCR 的框选页面：在视频预览帧上分别拖英文框和中文框。
+/// 对齐小鹦看看的交互：先框英文行、再框中文行，确认两行语种后同时识别。
+/// 手势判定走 ocr_logic.dart 纯函数，本文件只负责绘制与转发。
 library;
 
 import 'dart:io';
@@ -7,11 +8,16 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../ocr_bilingual.dart';
 import '../ocr_logic.dart';
 import '../ocr_service.dart';
 
-/// 框选结果：区域 + 试识别看到的英文行（便于用户确认）。
-typedef OcrRegionResult = ({OcrRegion region, String previewText});
+/// 双框试识别结果：两个框各自看到的文字行。
+typedef OcrRegionResult = ({
+  BilingualRegions regions,
+  String enPreview,
+  String zhPreview,
+});
 
 class OcrRegionSheet extends StatefulWidget {
   final String mediaPath;
@@ -30,11 +36,12 @@ class OcrRegionSheet extends StatefulWidget {
 }
 
 class _OcrRegionSheetState extends State<OcrRegionSheet> {
-  // 默认框在画面下方（字幕区），用户可拖动/缩放。
-  OcrRegion _region = const OcrRegion(x: 0.05, y: 0.72, width: 0.90, height: 0.20);
+  late BilingualRegions _regions;
+  OcrLang _active = OcrLang.english;
   OcrHandle? _drag;
   String? _previewFrame;
-  String? _probeText;
+  String? _enProbe;
+  String? _zhProbe;
   bool _loading = false;
   String? _error;
   double _aspect = 16 / 9;
@@ -42,6 +49,7 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
   @override
   void initState() {
     super.initState();
+    _regions = defaultBilingualRegions();
     _preparePreview();
   }
 
@@ -88,18 +96,33 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
     }
   }
 
+  OcrRegion get _activeRegion => _active == OcrLang.english
+      ? _regions.english
+      : _regions.chinese;
+
+  void _setActiveRegion(OcrRegion r) {
+    setState(() {
+      _regions = _active == OcrLang.english
+          ? BilingualRegions(english: r, chinese: _regions.chinese)
+          : BilingualRegions(english: _regions.english, chinese: r);
+    });
+  }
+
   void _onPanStart(DragStartDetails d, Size size, BuildContext ctx) {
     final rb = ctx.findRenderObject() as RenderBox?;
     final local = rb == null
         ? d.globalPosition
         : rb.globalToLocal(d.globalPosition);
     final pt = (x: local.dx / size.width, y: local.dy / size.height);
-    final hit = ocrHitHandle(pt, _region);
+    // 点到哪个框就激活哪个框；框外则在当前激活框上重新画。
+    final hit = hitBilingualRegion(pt, _regions, active: _active);
     setState(() {
-      _drag = hit;
-      // 框外起手：从此点重新画框。
-      if (hit == OcrHandle.outside) {
-        _region = ocrRectFromPoints(pt, pt);
+      if (hit != null) _active = hit;
+      final region = hit == null ? _activeRegion : _activeRegion;
+      final handle = ocrHitHandle(pt, region);
+      _drag = handle;
+      if (handle == OcrHandle.outside) {
+        _setActiveRegion(ocrRectFromPoints(pt, pt));
         _drag = OcrHandle.bottomRight;
       }
     });
@@ -116,16 +139,29 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
     setState(() {
       switch (h) {
         case OcrHandle.inside:
-          _region = ocrShiftRegion(_region, d.delta.dx / size.width, d.delta.dy / size.height);
+          _setActiveRegion(
+            ocrShiftRegion(_activeRegion, d.delta.dx / size.width, d.delta.dy / size.height),
+          );
         case OcrHandle.topLeft:
         case OcrHandle.topRight:
         case OcrHandle.bottomLeft:
         case OcrHandle.bottomRight:
-          _region = ocrResizeCorner(_region, h, pt);
+          _setActiveRegion(ocrResizeCorner(_activeRegion, h, pt));
         case OcrHandle.outside:
           break;
       }
     });
+  }
+
+  Future<String?> _probeLang(OcrLang lang) async {
+    final tag = '${widget.title}_probe_${lang.name}';
+    final frame = await OcrService.extractPreviewFrame(
+      widget.mediaPath,
+      tag,
+      timeMs: widget.previewTimeMs,
+      region: lang == OcrLang.english ? _regions.english : _regions.chinese,
+    );
+    return OcrService.probeFrame(frame, lang: lang);
   }
 
   Future<void> _probe() async {
@@ -133,21 +169,16 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
     setState(() {
       _loading = true;
       _error = null;
-      _probeText = null;
+      _enProbe = null;
+      _zhProbe = null;
     });
     try {
-      // 用已裁到框内的预览帧试识别；重新按当前框抽一帧。
-      final tag = '${widget.title}_probe';
-      final frame = await OcrService.extractPreviewFrame(
-        widget.mediaPath,
-        tag,
-        timeMs: widget.previewTimeMs,
-        region: _region,
-      );
-      final text = await OcrService.probeFrame(frame);
+      final en = await _probeLang(OcrLang.english);
+      final zh = await _probeLang(OcrLang.chinese);
       if (!mounted) return;
       setState(() {
-        _probeText = text;
+        _enProbe = en;
+        _zhProbe = zh;
         _loading = false;
       });
     } catch (e) {
@@ -164,7 +195,7 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('框选字幕区域'),
+        title: const Text('标记字幕区域'),
         leading: IconButton(
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
@@ -176,8 +207,31 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Text(
-                '拖动框选字幕那一行（四角可缩放），先「试识别一帧」确认认得对，再点确定。识别全程离线。',
+                '第一步框英文行，第二步框中文行；两框都可拖四角缩放、框内整体移动。'
+                '确认后按两行语种同时识别，全程离线。',
                 style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Text('① 英文字幕区域'),
+                      selected: _active == OcrLang.english,
+                      onSelected: (_) => setState(() => _active = OcrLang.english),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Text('② 中文字幕区域'),
+                      selected: _active == OcrLang.chinese,
+                      onSelected: (_) => setState(() => _active = OcrLang.chinese),
+                    ),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -206,11 +260,18 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(_error!, style: TextStyle(color: cs.error, fontSize: 13)),
               ),
-            if (_probeText != null)
+            if (_enProbe != null || _zhProbe != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Text('试识别：$_probeText',
-                    style: TextStyle(color: cs.primary, fontSize: 15, fontWeight: FontWeight.w600)),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('英文：${_enProbe ?? '（未识别到）'}',
+                        style: TextStyle(color: cs.primary, fontSize: 14)),
+                    Text('中文：${_zhProbe ?? '（未识别到）'}',
+                        style: TextStyle(color: cs.tertiary, fontSize: 14)),
+                  ],
+                ),
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -219,20 +280,21 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
                   OutlinedButton.icon(
                     onPressed: _loading ? null : _probe,
                     icon: const Icon(Icons.visibility),
-                    label: const Text('试识别一帧'),
+                    label: const Text('试识别两行'),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: FilledButton.icon(
                       icon: const Icon(Icons.check),
-                      label: const Text('确定，开始识别整段'),
+                      label: const Text('确认，开始识别'),
                       onPressed: _loading || _previewFrame == null
                           ? null
                           : () => Navigator.pop(
                                 context,
                                 (
-                                  region: _region,
-                                  previewText: _probeText ?? '',
+                                  regions: _regions,
+                                  enPreview: _enProbe ?? '',
+                                  zhPreview: _zhProbe ?? '',
                                 ),
                               ),
                     ),
@@ -265,7 +327,7 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
         Positioned.fill(child: image),
         Positioned.fill(
           child: CustomPaint(
-            painter: _RegionPainter(_region, cs.primary, cs.surface),
+            painter: _BiRegionPainter(_regions, _active, cs.primary, cs.tertiary),
           ),
         ),
       ],
@@ -273,51 +335,47 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
   }
 }
 
-class _RegionPainter extends CustomPainter {
-  final OcrRegion region;
-  final Color accent;
-  final Color handleFill;
+class _BiRegionPainter extends CustomPainter {
+  final BilingualRegions regions;
+  final OcrLang active;
+  final Color enColor;
+  final Color zhColor;
 
-  _RegionPainter(this.region, this.accent, this.handleFill);
+  _BiRegionPainter(this.regions, this.active, this.enColor, this.zhColor);
 
   @override
   void paint(Canvas canvas, Size size) {
+    _drawOne(canvas, size, regions.english, enColor, active == OcrLang.english);
+    _drawOne(canvas, size, regions.chinese, zhColor, active == OcrLang.chinese);
+  }
+
+  void _drawOne(Canvas canvas, Size size, OcrRegion region, Color color, bool isActive) {
     final x = region.x * size.width;
     final y = region.y * size.height;
     final w = region.width * size.width;
     final h = region.height * size.height;
     final rect = Rect.fromLTWH(x, y, w, h);
-
-    // 框外压暗，突出字幕区。
-    final mask = Paint()..color = const Color(0x99000000);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, y), mask);
-    canvas.drawRect(Rect.fromLTWH(0, y + h, size.width, size.height - y - h), mask);
-    canvas.drawRect(Rect.fromLTWH(0, y, x, h), mask);
-    canvas.drawRect(Rect.fromLTWH(x + w, y, size.width - x - w, h), mask);
-
     final border = Paint()
-      ..color = accent
+      ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
+      ..strokeWidth = isActive ? 3 : 1.5;
     canvas.drawRect(rect, border);
 
-    final dot = Paint()..color = handleFill;
-    final dotBorder = Paint()
-      ..color = accent
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+    if (!isActive) return;
+    final dot = Paint()..color = color;
     for (final c in [
       Offset(x, y),
       Offset(x + w, y),
       Offset(x, y + h),
       Offset(x + w, y + h),
     ]) {
-      canvas.drawCircle(c, 9, dot);
-      canvas.drawCircle(c, 9, dotBorder);
+      canvas.drawCircle(c, 8, dot);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _RegionPainter old) =>
-      old.region != region || old.accent != accent || old.handleFill != handleFill;
+  bool shouldRepaint(covariant _BiRegionPainter old) =>
+      old.regions.english != regions.english ||
+      old.regions.chinese != regions.chinese ||
+      old.active != active;
 }

@@ -257,6 +257,34 @@ class AppDb {
     );
   }
 
+  /// 批量写入全篇句解（单事务，避免逐条写盘）。[items] 为 行号→payload。
+  Future<void> saveAnalysesBatch(
+    int materialId,
+    Map<int, String> items, {
+    String source = 'whole',
+  }) async {
+    if (items.isEmpty) return;
+    final d = await db;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await d.transaction((txn) async {
+      final batch = txn.batch();
+      for (final e in items.entries) {
+        batch.insert(
+          'analyses',
+          {
+            'material_id': materialId,
+            'line_index': e.key,
+            'payload': e.value,
+            'source': source,
+            'updated_at': now,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   /// 删除某条字幕的句解
   Future<void> deleteAnalysis(int materialId, int lineIndex) async {
     final d = await db;

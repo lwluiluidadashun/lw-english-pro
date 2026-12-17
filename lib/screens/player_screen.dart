@@ -12,13 +12,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:video_player/video_player.dart';
 
+import '../ai.dart';
 import '../analysis.dart';
 import '../db.dart';
 import '../learning.dart';
 import '../models.dart';
+import '../ondevice_llm_service.dart';
 import '../settings.dart';
 import '../srt.dart';
 import '../tts_service.dart';
+import '../whole_analysis.dart';
+import '../widgets/whole_analysis_sheet.dart';
 import '../widgets/vocab_sheet.dart';
 import '../widgets/word_sheet.dart';
 
@@ -40,6 +44,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final GlobalKey _activeKey = GlobalKey();
 
   List<SubtitleLine> _subs = [];
+  ValueNotifier<String>? _wholeProgress;
   int _cur = 0;
   bool _loop = false;
   double _speed = 1.0;
@@ -581,6 +586,164 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// 全篇语法解析：整篇交 AI（在线/离线）→ 按句回填 analyses + 译文。
+  Future<void> _openWholeAnalysis() async {
+    if (_subs.isEmpty || widget.item.id == null) return;
+    final lines = _subs.map((s) => s.text).toList();
+    final prompt = buildWholePrompt(lines);
+
+    // 先把全篇提示词拆成 system / user，便于在线发送。
+    final systemPart = prompt.substring(0, prompt.indexOf('句子如下：'));
+    final userPart = prompt.substring(prompt.indexOf('句子如下：'));
+    final picked = await showWholeAnalysisSheet(
+      context,
+      prompt: prompt,
+      lineCount: lines.length,
+    );
+    if (picked == null || !mounted) return;
+
+    final id = widget.item.id!;
+    final wholeProgress = ValueNotifier<String>('准备中（首次可能需下载模型）…');
+    _wholeProgress = wholeProgress;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ValueListenableBuilder<String>(
+        valueListenable: wholeProgress,
+        builder: (_, text, _) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: const Text('正在解析全篇'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text(text),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      Map<int, AnalysisResult> map;
+      if (picked.rawText == '__ONDEVICE__') {
+        // 端侧模型：逐句语法解析，直接产出按行号的结果。
+        final items = <({int index, String english, String? translation})>[
+          for (var i = 0; i < lines.length; i++)
+            (index: i, english: lines[i], translation: _subs[i].translation),
+        ];
+        final llm = await OnDeviceLlmService.grammarBatch(
+          items,
+          onProgress: (stage, _) => _wholeProgress?.value = stage,
+        );
+        map = llm.map((k, v) => MapEntry(k, AnalysisResult(
+              structure: v.structure,
+              grammar: v.grammar,
+              translation: v.translation,
+            )));
+      } else {
+        final raw = picked.rawText == '__ONLINE__'
+            ? await AiService.sendPrompt(systemPart, userPart)
+            : picked.rawText;
+        map = parseWholeAnalysis(raw, lineCount: lines.length);
+      }
+      if (map.isEmpty) throw Exception('没解析出可分配的句子，请确认结果含 index 行号或【句N】标题');
+
+      // 批量写库 + 收集 payload 与译文，一次 setState 回填。
+      final payloads = <int, String>{};
+      final translations = <int, String>{};
+      for (final e in map.entries) {
+        payloads[e.key] = json.encode(e.value.toJson());
+        if (e.value.translation.isNotEmpty) translations[e.key] = e.value.translation;
+      }
+      await AppDb.instance.saveAnalysesBatch(id, payloads, source: picked.source);
+      if (mounted) {
+        setState(() {
+          for (final e in translations.entries) {
+            if (e.key >= 0 && e.key < _subs.length) _subs[e.key].translation = e.value;
+          }
+        });
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('全篇解析完成：已回填 ${map.length} 句')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context).pop();
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('全篇解析失败'),
+            content: Text('$e'),
+            actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('好的'))],
+          ),
+        );
+      }
+    }
+  }
+
+  /// 端侧英→中翻译：用 Hy-MT2 逐句翻译，回填到字幕下方中文行。
+  Future<void> _translateOnDevice() async {
+    if (_subs.isEmpty || widget.item.id == null) return;
+    final lines = _subs.map((s) => s.text).toList();
+    final progress = ValueNotifier<String>('准备中（首次需下载约 1.1GB 模型）…');
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ValueListenableBuilder<String>(
+        valueListenable: progress,
+        builder: (_, text, _) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: const Text('端侧翻译成中文'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text(text),
+                const SizedBox(height: 8),
+                const Text('翻译全程在手机本地，不联网、不上传字幕。',
+                    style: TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    try {
+      final translated = await OnDeviceLlmService.translateBatch(
+        lines,
+        onProgress: (stage, _) => progress.value = stage,
+      );
+      if (!mounted) return;
+      setState(() {
+        for (var i = 0; i < translated.length && i < _subs.length; i++) {
+          if (translated[i].isNotEmpty) _subs[i].translation = translated[i];
+        }
+      });
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('端侧翻译完成：${translated.where((t) => t.isNotEmpty).length} 句')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('端侧翻译失败'),
+          content: Text('$e'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('好的'))],
+        ),
+      );
+    }
+  }
+
   /// 全篇词汇表：用当前字幕正文实时分析，点词跳回原句。
   Future<void> _openVocabSheet() async {
     if (_subs.isEmpty) return;
@@ -849,6 +1012,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 avatar: const Icon(Icons.spellcheck, size: 18),
                                 label: const Text('全篇词汇'),
                                 onPressed: _subs.isEmpty ? null : _openVocabSheet,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.auto_stories, size: 18),
+                                label: const Text('全篇解析'),
+                                onPressed: _subs.isEmpty ? null : _openWholeAnalysis,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.translate, size: 18),
+                                label: const Text('端侧翻译'),
+                                onPressed: _subs.isEmpty ? null : _translateOnDevice,
                               ),
                             ],
                           ),

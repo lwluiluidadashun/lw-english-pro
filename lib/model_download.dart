@@ -33,9 +33,43 @@ int expectedModelBytes(String modelName) {
       return 77691713;
     case 'base':
       return 147951465;
+    case 'small':
+      return 487601967;
+    case 'medium':
+      return 1533763059;
+    case 'large-v1':
+      return 3094623691;
+    case 'large-v2':
+      return 3094623691;
     default:
       return 0;
   }
+}
+
+/// 全部可选档位（供 UI 列表；顺序从快到准）。
+const List<String> kAllWhisperModels = [
+  'tiny',
+  'base',
+  'small',
+  'medium',
+  'large-v1',
+  'large-v2',
+];
+
+List<String> allWhisperModels() => List.unmodifiable(kAllWhisperModels);
+
+/// 档位展示文案（名称 + 体积 + 特点）。
+String whisperModelLabel(String modelName) {
+  final mb = expectedModelBytes(modelName) / 1024 / 1024;
+  return switch (modelName) {
+    'tiny' => 'tiny · ${mb.toStringAsFixed(0)}MB · 最快',
+    'base' => 'base · ${mb.toStringAsFixed(0)}MB · 均衡',
+    'small' => 'small · ${mb.toStringAsFixed(0)}MB · 更准',
+    'medium' => 'medium · ${mb.round()}MB · 高精度',
+    'large-v1' => 'large-v1 · ${mb.round()}MB · 最高精度/慢',
+    'large-v2' => 'large-v2 · ${mb.round()}MB · 最高精度/慢',
+    _ => modelName,
+  };
 }
 
 /// 判定本地模型文件是否可用。大小不吻合一律视为残文件。
