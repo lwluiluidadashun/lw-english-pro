@@ -15,6 +15,9 @@ import '../thumbnail.dart';
 import '../thumbnail_service.dart';
 import '../auto_subtitle.dart';
 import '../widgets/link_import_sheet.dart';
+import '../widgets/ocr_region_sheet.dart';
+import '../ocr_service.dart';
+import '../ocr_logic.dart' show OcrRegion;
 import 'player_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -331,6 +334,90 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  /// 硬字幕 OCR 兜底：框选字幕区域 → 试识别确认 → 抽帧识别 → SRT 落库。
+  /// 与 ASR 生成共用同一条 SRT 落库通道，播放器无需改动。
+  Future<void> _ocrSubtitle(MaterialItem m) async {
+    if (_busy || m.id == null) return;
+
+    // 1) 框选区域（全屏页，单独弹）。
+    final picked = await Navigator.push<({OcrRegion region, String previewText})>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OcrRegionSheet(
+          mediaPath: m.mediaPath,
+          title: m.title,
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+
+    final progress = ValueNotifier<String>('准备中…');
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ValueListenableBuilder<String>(
+        valueListenable: progress,
+        builder: (_, text, _) => AlertDialog(
+          title: const Text('正在识别画面字幕'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LinearProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(text),
+              const SizedBox(height: 12),
+              const Text('识别全程在手机本地完成，不联网、不上传。', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    setState(() => _busy = true);
+    try {
+      final result = await OcrService.generateFromVideo(
+        m.mediaPath,
+        tag: '${m.title}_ocr',
+        region: picked.region,
+        cancelled: () => false,
+        onProgress: (stage, _) => progress.value = stage,
+      );
+      final srtPath = await SubtitleService.srtPathFor(m.id!);
+      await File(srtPath).writeAsString(result.srt, flush: true);
+      await AppDb.instance.updateMaterialSrt(m.id!, srtPath);
+
+      if (mounted) {
+        Navigator.of(context).pop();
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('画面字幕识别完成'),
+            content: Text('抽帧 ${result.frameCount} 张，识别到 ${result.cues.length} 句。\n\n'
+                '来源：画面文字识别（离线）\n'
+                '已关联到《${m.title}》，点开即可逐句精听。\n\n'
+                '画面文字可能有个别错字，建议对照原片抽查；机器结果不改写原文。'),
+            actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('好的'))],
+          ),
+        );
+      }
+      await _reload();
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context).pop();
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('识别失败'),
+            content: Text('$e\n\n可试：重新框选字幕行、换更清晰的素材，或走「自动生成字幕（听声音）」。'),
+            actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('知道了'))],
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _rename(MaterialItem m) async {
     final ctrl = TextEditingController(text: m.title);
     final name = await showDialog<String>(
@@ -476,9 +563,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               if (v == 1) await _rename(m);
                               if (v == 2) await _delete(m);
                               if (v == 3) await _autoSubtitle(m);
+                              if (v == 4) await _ocrSubtitle(m);
                             },
                             itemBuilder: (_) => const [
-                              PopupMenuItem(value: 3, child: Text('✨ 自动生成字幕（本地识别）')),
+                              PopupMenuItem(value: 3, child: Text('✨ 自动生成字幕（听声音）')),
+                              PopupMenuItem(value: 4, child: Text('🖼 画面字幕 OCR（框选区域）')),
                               PopupMenuItem(value: 0, child: Text('导入/更换字幕')),
                               PopupMenuItem(value: 1, child: Text('重命名')),
                               PopupMenuItem(value: 2, child: Text('删除')),

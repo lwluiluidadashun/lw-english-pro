@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.3.2+19
+version: 2.4.0+20
 
 environment:
   sdk: ^3.14.3
@@ -50,6 +50,8 @@ dependencies:
   # 自动字幕：端侧 whisper.cpp + 抽音轨（min 包，只保留核心解码，体积最小）
   whisper_flutter_new: ^1.0.1
   ffmpeg_kit_flutter_new_min: ^5.0.0
+  # 硬字幕 OCR 兜底：ML Kit Text Recognition v2（Android 默认 bundled 拉丁模型，不依赖 GMS）
+  google_mlkit_text_recognition: ^1.0.3
 
 dev_dependencies:
   flutter_test:
