@@ -114,6 +114,7 @@ class OnDeviceLlmService {
     String system,
     String user, {
     int maxTokens = 128,
+    double temp = 0.8,
     LlmProgress? onProgress,
   }) async {
     final engine = await _engine(key, onProgress: onProgress);
@@ -122,7 +123,7 @@ class OnDeviceLlmService {
         LlamaChatMessage.fromText(role: LlamaChatRole.system, text: system),
         LlamaChatMessage.fromText(role: LlamaChatRole.user, text: user),
       ],
-      params: GenerationParams(maxTokens: maxTokens),
+      params: GenerationParams(maxTokens: maxTokens, temp: temp),
     ).text();
     return reply;
   }
@@ -150,31 +151,50 @@ class OnDeviceLlmService {
     return out;
   }
 
-  /// 逐句语法解析。返回 0-based 行号 → 语法结果。
-  static Future<Map<int, LlmGrammar>> grammarBatch(
+  /// 逐句语法解析。返回 0-based 行号 → 语法结果，以及「未出有效结果」跳过数。
+  /// 0.5B 小模型会把提示词示例抄回来当答案：命中示例复读先换短提示词重试一次，
+  /// 仍不合格就**不入库**并如实计数，绝不把模板文本当解析结果。
+  static Future<({Map<int, LlmGrammar> items, int skipped})> grammarBatch(
     List<({int index, String english, String? translation})> items, {
     bool Function()? cancelled,
     LlmProgress? onProgress,
   }) async {
     final out = <int, LlmGrammar>{};
-    if (items.isEmpty) return out;
+    var skipped = 0;
+    if (items.isEmpty) return (items: out, skipped: 0);
+    const system = '你是英语精读老师，只输出一个 JSON 对象，不要复述提示词，不要输出示例内容。';
     for (var i = 0; i < items.length; i++) {
       if (cancelled?.call() ?? false) throw Exception('已取消');
       final it = items[i];
-      final raw = await _generate(
+      var parsed = parseLlmGrammar(await _generate(
         kLlmGrammarModel,
-        '你是英语精读老师，只输出 JSON。',
+        system,
         buildGrammarPrompt(it.english, it.translation ?? ''),
-        maxTokens: 160,
+        maxTokens: 256,
+        temp: 0.15,
         onProgress: i == 0 ? onProgress : null,
-      );
-      final parsed = parseLlmGrammar(raw);
-      if (parsed.grammar.isNotEmpty || parsed.structure.isNotEmpty || parsed.translation.isNotEmpty) {
-        out[it.index] = parsed;
+      ));
+      if (isPlaceholderGrammar(parsed)) {
+        parsed = parseLlmGrammar(await _generate(
+          kLlmGrammarModel,
+          system,
+          buildGrammarRetryPrompt(it.english),
+          maxTokens: 256,
+          temp: 0.05,
+        ));
       }
-      onProgress?.call('语法解析 ${i + 1}/${items.length} 句', 0.55 + 0.45 * (i + 1) / items.length);
+      if (!isPlaceholderGrammar(parsed) && !parsed.isEmpty) {
+        out[it.index] = parsed;
+      } else {
+        skipped++;
+      }
+      onProgress?.call(
+        '语法解析 ${i + 1}/${items.length} 句'
+        '${skipped > 0 ? '（跳过 $skipped 句未出有效结果）' : ''}',
+        0.55 + 0.45 * (i + 1) / items.length,
+      );
     }
-    return out;
+    return (items: out, skipped: skipped);
   }
 
   /// 释放引擎（设置页切换模型/退出时调用）。

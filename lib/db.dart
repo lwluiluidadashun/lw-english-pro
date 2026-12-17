@@ -257,6 +257,18 @@ class AppDb {
     return out;
   }
 
+  /// 每个已解析句子的来源（online / import / whole / ondevice），
+  /// 供端侧解析前判「哪些行可以写」，避免差结果覆盖已有的在线/导入结果。
+  Future<Map<int, String>> listAnalysisSources(int materialId) async {
+    final d = await db;
+    final rows = await d.query('analyses',
+        columns: ['line_index', 'source'],
+        where: 'material_id = ?', whereArgs: [materialId]);
+    return <int, String>{
+      for (final r in rows) (r['line_index'] ?? 0) as int: (r['source'] ?? '') as String,
+    };
+  }
+
   /// 保存句解结果
   Future<void> saveAnalysis(
     int materialId,

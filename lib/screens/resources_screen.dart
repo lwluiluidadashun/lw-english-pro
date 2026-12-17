@@ -2,10 +2,14 @@
 /// 源可在 App 内增删改/启停（不用发版），关键词订阅做英语定向，失败如实提示 + 缓存兜底。
 library;
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db.dart';
@@ -32,6 +36,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
   static const _kSourcesCache = 'resource_sources_cache_v1';
   static const _kKeywordsCache = 'resource_keywords_cache_v1';
   static const _kSubsOnlyCache = 'resource_subs_only_cache_v1';
+  // 累积记录「已经向用户展示过的内置源」：只补没见过的新源，用户删过的不复活。
+  static const _kSeenDefaults = 'resource_seen_defaults_v1';
 
   final TextEditingController _customCtrl = TextEditingController();
   final TextEditingController _sourceCtrl = TextEditingController();
@@ -45,6 +51,13 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
   String _query = '';
   bool _loading = false;
   String? _error;
+  // 「搜索：英语没有资源」修补：本地条目无命中时用可达搜索端点补真单条。
+  List<ResourceItem> _onlineSearch = [];
+  bool _searching = false;
+  String? _searchError;
+  Timer? _searchDebounce;
+  // 配置 sheet 是独立 route，父 setState 不会重建它；用版本号通知刷新。
+  final ValueNotifier<int> _configVersion = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -57,6 +70,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     _customCtrl.dispose();
     _sourceCtrl.dispose();
     _keywordCtrl.dispose();
+    _searchDebounce?.cancel();
+    _configVersion.dispose();
     super.dispose();
   }
 
@@ -67,10 +82,21 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       _feed = decodeItems(prefs.getString(_kFeedCache));
       _custom = decodeItems(prefs.getString(_kCustomCache));
       _imported = (prefs.getStringList(_kImportedCache) ?? []).toSet();
-      _sources = decodeSources(prefs.getString(_kSourcesCache));
+      // 覆盖安装不清 SharedPreferences：旧源缓存里没有新版新增的内置源，
+      // 一次性迁移补上，之后完全听用户的（删源/停用不会被下次启动复活）。
+      _sources = mergeWithDefaults(
+        decodeSources(prefs.getString(_kSourcesCache)),
+        (prefs.getStringList(_kSeenDefaults) ?? []).toSet(),
+      );
       _keywords = normalizeKeywords(prefs.getStringList(_kKeywordsCache) ?? []);
       _subsOnly = prefs.getBool(_kSubsOnlyCache) ?? false;
     });
+    final seen = (prefs.getStringList(_kSeenDefaults) ?? []).toSet();
+    final newDefaults = defaultSources().map((e) => e.url).where((u) => !seen.contains(u)).toList();
+    if (newDefaults.isNotEmpty) {
+      await prefs.setStringList(_kSeenDefaults, {...seen, ...newDefaults}.toList());
+      await _saveCache(); // 把补齐后的源列表落盘，下次不再重复迁移
+    }
     await _refresh();
   }
 
@@ -82,6 +108,57 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     await prefs.setString(_kSourcesCache, encodeSources(_sources));
     await prefs.setStringList(_kKeywordsCache, _keywords);
     await prefs.setBool(_kSubsOnlyCache, _subsOnly);
+    // 配置改动都经过 _saveCache，这里统一通知配置 sheet 重建（独立 route 不随父 setState 刷新）。
+    _configVersion.value++;
+  }
+
+  /// 应用内清缓存：只清临时产物（素材缓存、OCR 抽帧/预览帧、临时目录文件、图片内存缓存）。
+  /// 源/订阅/自定义/导入记录、资料库媒体与数据库一律不动；清完不自动重拉，下拉刷新才重建。
+  Future<void> _clearCache() async {
+    var files = 0;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kFeedCache);
+    } catch (_) {}
+    // OCR 抽帧与预览帧都在应用支持目录的 ocr_frames/ 下（系统「清除缓存」删不到）。
+    try {
+      final base = await getApplicationSupportDirectory();
+      final frames = Directory(p.join(base.path, 'ocr_frames'));
+      if (frames.existsSync()) {
+        for (final f in frames.listSync(recursive: true, followLinks: false)) {
+          if (f is File && f.path.endsWith('.jpg')) {
+            try {
+              f.deleteSync();
+              files++;
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+    // 系统临时目录里的中间文件：只删文件不删目录，避免影响其他链路。
+    try {
+      final tmp = await getTemporaryDirectory();
+      for (final f in tmp.listSync()) {
+        if (f is File) {
+          try {
+            f.deleteSync();
+            files++;
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    imageCache.clear();
+    imageCache.clearLiveImages();
+    if (!mounted) return;
+    setState(() {
+      _feed = [];
+      _onlineSearch = [];
+      _error = null;
+      _searchError = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('已清理 $files 个临时文件；源/订阅/自定义/导入记录与资料库未动，下拉刷新可重新拉取'),
+    ));
   }
 
   /// 拉用户启用中的源，合并去重；失败如实提示并显示缓存，不留空白页。
@@ -102,7 +179,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           failures.add('${src.name} HTTP ${resp.statusCode}');
           continue;
         }
-        final items = parseBiliFeed(utf8.decode(resp.bodyBytes), source: src.name);
+        // 搜索源返回 data.result、结构不同，按 URL 精确分流，别让热门解析器把它判成空源。
+        final body = utf8.decode(resp.bodyBytes);
+        final items = isSearchFeedUrl(src.url)
+            ? parseBiliSearch(body, source: src.name)
+            : parseBiliFeed(body, source: src.name);
         if (items.isEmpty) failures.add('${src.name} 无有效条目（可能风控）');
         for (final it in items) {
           merged.putIfAbsent(it.url, () => it);
@@ -283,6 +364,95 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     await _saveCache();
   }
 
+  /// 配置区独占一个可滚底部弹层：原来两个 ExpansionTile + 自定义卡挤在 Column 底部，
+  /// 展开后约 +290dp 被裁，且键盘弹出时输入框被挡。现在最高 85% 屏高、可滚、避让键盘。
+  Future<void> _openConfigSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) => ValueListenableBuilder<int>(
+        valueListenable: _configVersion,
+        builder: (ctx, version, child) {
+          final cs = Theme.of(ctx).colorScheme;
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _customCard(cs),
+                      _sourcesTile(cs),
+                      _sourceNotes(cs),
+                      const SizedBox(height: 16),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 搜索框：本地即时过滤 + 防抖在线补搜，绝不留空白页也不假装搜过网络。
+  void _onQueryChanged(String v) {
+    setState(() => _query = v);
+    _searchDebounce?.cancel();
+    final q = v.trim();
+    if (q.isEmpty) {
+      setState(() {
+        _onlineSearch = [];
+        _searchError = null;
+      });
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 450), () => _searchOnline(q));
+  }
+
+  Future<void> _searchOnline(String q) async {
+    if (!mounted || q.trim().isEmpty) return;
+    final url = buildSearchFeedUrl(q);
+    if (!isValidFeedUrl(url)) return; // 与自定义源同一护栏，不发任意 URL
+    setState(() {
+      _searching = true;
+      _searchError = null;
+    });
+    try {
+      final resp = await http
+          .get(Uri.parse(url), headers: kBiliRequestHeaders)
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      if (resp.statusCode != 200) {
+        setState(() {
+          _searching = false;
+          _searchError = '在线搜索 HTTP ${resp.statusCode}';
+        });
+        return;
+      }
+      final items = parseBiliSearch(utf8.decode(resp.bodyBytes), source: '搜索·$q');
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _onlineSearch = items;
+        _searchError = items.isEmpty ? '在线搜索也没拉到条目（可能风控），可用本地导入' : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _searchError = '在线搜索失败：$e';
+      });
+    }
+  }
+
   List<ResourceItem> get _shown {
     final all = applySubscriptions([..._custom, ..._feed], _keywords);
     var out = _subsOnly
@@ -296,6 +466,12 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               r.source.toLowerCase().contains(q) ||
               r.note.toLowerCase().contains(q))
           .toList();
+      // 本地没搜到时把在线搜索的真单条补上（同一护栏过滤、按 url 去重）。
+      final online = _subsOnly
+          ? _onlineSearch.where((e) => matchesSubscription(e, _keywords)).toList()
+          : applySubscriptions(_onlineSearch, _keywords);
+      final seen = out.map((e) => e.url).toSet();
+      return [...out, ...online.where((e) => !seen.contains(e.url))];
     }
     return out;
   }
@@ -315,6 +491,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         title: const Text('资源'),
         actions: [
           IconButton(
+            onPressed: _openConfigSheet,
+            icon: const Icon(Icons.tune),
+            tooltip: '自定义 / 源与订阅 / 说明',
+          ),
+          IconButton(
             onPressed: _loading ? null : _refresh,
             icon: const Icon(Icons.refresh),
             tooltip: '刷新可达源',
@@ -324,7 +505,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       body: Column(
         children: [
           _localImportCard(cs),
-          _customCard(cs),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: TextField(
@@ -334,10 +514,10 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 isDense: true,
               ),
-              onChanged: (v) => setState(() => _query = v),
+              onChanged: (v) => _onQueryChanged(v),
             ),
           ),
-          if (_loading)
+          if (_loading || _searching)
             const Padding(
               padding: EdgeInsets.all(8),
               child: LinearProgressIndicator(),
@@ -347,6 +527,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Text(_error!, style: TextStyle(fontSize: 12, color: cs.error)),
             ),
+          if (_searchError != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Text(_searchError!, style: TextStyle(fontSize: 12, color: cs.error)),
+            ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _refresh,
@@ -355,7 +540,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: const [
                         SizedBox(height: 80),
-                        Center(child: Text('还没有素材，下拉刷新或用本地导入')),
+                        Center(child: Text('还没有素材，下拉刷新、搜关键词或本地导入')),
                       ],
                     )
                   : ListView.builder(
@@ -365,8 +550,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                     ),
             ),
           ),
-          _sourcesTile(cs),
-          _sourceNotes(cs),
         ],
       ),
     );
@@ -500,10 +683,14 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                   const SizedBox(width: 8),
                   OutlinedButton(onPressed: _addSource, child: const Text('加源')),
                 ]),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(onPressed: _resetSources, child: const Text('恢复默认源')),
-                ),
+                Row(children: [
+                  TextButton(onPressed: _resetSources, child: const Text('恢复默认源')),
+                  const SizedBox(width: 4),
+                  TextButton(onPressed: _clearCache, child: const Text('清理缓存')),
+                ]),
+                Text('清理缓存只删 OCR 抽帧/预览帧、临时文件、图片缓存与素材缓存；'
+                    '源、订阅、自定义、导入记录和资料库文件都不动。',
+                    style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
                 const Divider(height: 12),
                 Text('关键词订阅（命中的排前面，可只看订阅）',
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant)),

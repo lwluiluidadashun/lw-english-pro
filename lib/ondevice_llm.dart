@@ -50,11 +50,26 @@ String buildTranslatePrompt(String english) {
       '只输出中文译文，不要解释、不要加引号、不要输出原文。\n\n英文：$english';
 }
 
-/// 语法解析提示词：要求输出固定 JSON。
+/// 语法解析提示词：只给字段名与规则，**绝不带示例值**。
+/// 0.5B 小模型会把示例 JSON 原样抄回来当答案（真机截图实证：语群1/语法要点1），
+/// 所以格式示例一律不进提示词，靠字段名 + 约束文字表达 schema。
 String buildGrammarPrompt(String english, String translation) {
-  return '你是英语精读老师。针对这句英文做语法解析，只输出 JSON（不要 markdown 代码块），格式：\n'
-      '{"structure":["意群1","意群2"],"grammar":["语法要点1","语法要点2"],"translation":"中文翻译"}\n\n'
+  return '你是英语精读老师。针对下面这句英文做语法解析。\n'
+      '只输出一个 JSON 对象，不要 markdown 代码块，不要解释，不要复述提示词，不得使用示例文字。\n'
+      '字段：structure=按意群切开的英文短语数组；'
+      'phrases=重点词组数组，每项形如 {"phrase":"英文词组","meaning":"中文释义"}；'
+      'grammar=语法要点中文数组；translation=中文译文字符串。\n'
+      '内容必须来自这句英文本身；structure 里的片段拼起来要能还原原句。\n\n'
       '英文：$english\n参考译文：$translation';
+}
+
+/// 第一次输出被判为示例复读时的重试提示词：更短、只给待解析英文，不给任何格式示例。
+String buildGrammarRetryPrompt(String english) {
+  return '解析这句英文："$english"\n'
+      '输出一行 JSON，键固定为 structure, phrases, grammar, translation。'
+      'structure 用英文原句切分，phrases 每项含 phrase 与 meaning，'
+      'grammar 用中文写要点，translation 给中文译文。'
+      '内容必须来自这句英文，禁止输出示例文字或复述本提示词。';
 }
 
 /// 清洗模型输出：去掉 chat 模板残留标记、首尾引号、译文前缀，取第一行非空。
@@ -83,17 +98,69 @@ String cleanLlmOutput(String raw) {
   return '';
 }
 
+/// 端侧解析出的重点词组（与 ai.dart 的 AiPhrase 解耦，保持纯函数层零依赖）。
+class LlmPhrase {
+  final String phrase;
+  final String meaning;
+  const LlmPhrase(this.phrase, this.meaning);
+}
+
 /// 语法解析结果。
 class LlmGrammar {
   final List<String> structure;
   final List<String> grammar;
   final String translation;
+  final List<LlmPhrase> phrases;
 
   const LlmGrammar({
     this.structure = const [],
     this.grammar = const [],
     this.translation = '',
+    this.phrases = const [],
   });
+
+  bool get isEmpty =>
+      structure.isEmpty && grammar.isEmpty && phrases.isEmpty && translation.trim().isEmpty;
+}
+
+/// 提示词示例复读 / 模板文本的判定：小模型最容易把「格式示例」抄成答案。
+/// 只认具体的示例值与模板前缀，不误伤真实解析内容。
+bool isPromptEchoText(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return false;
+  for (final k in const [
+    '意群1', '意群2', '语群1', '语群2',
+    '语法要点1', '语法要点2', '这句话的中文翻译是',
+  ]) {
+    if (s.contains(k)) return true;
+  }
+  return RegExp(r'^(意群|语群|语法要点|词组|重点词组|中文翻译)\s*\d*$').hasMatch(s);
+}
+
+/// 结果是否为「示例复读 / 空结果」——命中就不许入库、不许覆盖已有结果。
+bool isPlaceholderGrammar(LlmGrammar g) {
+  if (g.isEmpty) return true;
+  final texts = <String>[
+    ...g.structure,
+    ...g.grammar,
+    g.translation,
+    for (final p in g.phrases) p.phrase,
+    for (final p in g.phrases) p.meaning,
+  ];
+  if (texts.any(isPromptEchoText)) return true;
+  if (g.translation.trim() == '中文翻译') return true;
+  return false;
+}
+
+/// 覆盖保护：端侧只写「还没有结果」或「结果本身也是端侧」的行。
+/// 已有 online / import / whole 结果的行一律不动，避免差结果覆盖豆包好结果。
+Set<int> planOnDeviceOverwrite(Set<int> candidates, Map<int, String> existingSources) {
+  final out = <int>{};
+  for (final i in candidates) {
+    final s = existingSources[i];
+    if (s == null || s.isEmpty || s == 'ondevice') out.add(i);
+  }
+  return out;
 }
 
 /// 从模型输出解析语法结果；支持代码围栏 JSON，失败则整段当语法说明。
@@ -113,10 +180,32 @@ LlmGrammar parseLlmGrammar(String raw) {
           .map((e) => e.toString().trim())
           .where((e) => e.isNotEmpty)
           .toList();
+      List<LlmPhrase> phraseList(String key) {
+        final raw = m[key];
+        if (raw is! List) return const [];
+        return raw
+            .map((e) {
+              if (e is Map) {
+                final mm = e.cast<String, dynamic>();
+                return LlmPhrase(
+                  (mm['phrase'] ?? mm['word'] ?? '').toString().trim(),
+                  (mm['meaning'] ?? mm['translation'] ?? '').toString().trim(),
+                );
+              }
+              final s = e.toString().trim();
+              final hit = RegExp(r'^(.+?)\s*[-—–:：]\s*(.+)$').firstMatch(s);
+              return hit != null
+                  ? LlmPhrase(hit.group(1)!.trim(), hit.group(2)!.trim())
+                  : LlmPhrase(s, '');
+            })
+            .where((p) => p.phrase.isNotEmpty)
+            .toList();
+      }
       return LlmGrammar(
         structure: strList('structure'),
         grammar: strList('grammar'),
         translation: (m['translation'] ?? '').toString(),
+        phrases: phraseList('phrases'),
       );
     } catch (_) {
       // 落到纯文本处理。

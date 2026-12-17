@@ -45,11 +45,39 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
   bool _loading = false;
   String? _error;
   double _aspect = 16 / 9;
+  late int _previewMs;
+  int _durationMs = 0;
 
   @override
   void initState() {
     super.initState();
     _regions = defaultBilingualRegions();
+    _previewMs = widget.previewTimeMs;
+    _initPreview();
+  }
+
+  /// 先探时长再抽帧：默认 6 秒在短视频上会越界，用户还能拖到有字幕的那一帧。
+  Future<void> _initPreview() async {
+    final d = await OcrService.probeMediaDurationMs(widget.mediaPath);
+    if (!mounted) return;
+    setState(() {
+      _durationMs = d;
+      _previewMs = clampPreviewTimeMs(_previewMs, d);
+    });
+    await _preparePreview();
+  }
+
+  /// 时长未知时给 10 分钟的兜底拖动范围，界面如实标注，不假装知道时长。
+  int get _sliderMaxMs => _durationMs > 0 ? _durationMs : 600000;
+
+  void _setPreviewMs(int ms) {
+    final next = clampPreviewTimeMs(ms, _durationMs);
+    if (next == _previewMs) return;
+    setState(() {
+      _previewMs = next;
+      _enProbe = null;
+      _zhProbe = null;
+    });
     _preparePreview();
   }
 
@@ -63,7 +91,7 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
       final path = await OcrService.extractPreviewFrame(
         widget.mediaPath,
         tag,
-        timeMs: widget.previewTimeMs,
+        timeMs: _previewMs,
         region: const OcrRegion(x: 0, y: 0, width: 1, height: 1),
       );
       final size = await _imageSize(path);
@@ -158,7 +186,7 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
     final frame = await OcrService.extractPreviewFrame(
       widget.mediaPath,
       tag,
-      timeMs: widget.previewTimeMs,
+      timeMs: _previewMs,
       region: lang == OcrLang.english ? _regions.english : _regions.chinese,
     );
     return OcrService.probeFrame(frame, lang: lang);
@@ -234,13 +262,17 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
                 ],
               ),
             ),
+            _previewTimeBar(cs),
             Expanded(
               child: Center(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final w = constraints.maxWidth;
                     final h = w / _aspect;
-                    final size = Size(w, h > constraints.maxHeight ? constraints.maxHeight : h);
+                    // 等比缩放：超高时连宽度一起收，别只压高度（会把画面拉伸、框选错位）。
+                    final size = h > constraints.maxHeight
+                        ? Size(constraints.maxHeight * _aspect, constraints.maxHeight)
+                        : Size(w, h);
                     return GestureDetector(
                       onPanStart: (d) => _onPanStart(d, size, context),
                       onPanUpdate: (d) => _onPanUpdate(d, size, context),
@@ -308,6 +340,58 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
     );
   }
 
+  /// 预览帧时间条：滑块 + −5s/−1s/+1s/+5s 微调；拖动结束才抽帧，避免拖动中狂起 ffmpeg。
+  Widget _previewTimeBar(ColorScheme cs) {
+    final max = _sliderMaxMs.toDouble();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Text('预览帧 ${formatPreviewTime(_previewMs)}',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary)),
+            const Spacer(),
+            Text(_durationMs > 0
+                    ? '总时长 ${formatPreviewTime(_durationMs)}'
+                    : '时长未知 · 按 10 分钟范围',
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          ]),
+          Row(children: [
+            _stepButton('−5s', -5000),
+            _stepButton('−1s', -1000),
+            Expanded(
+              child: Slider(
+                value: _previewMs.toDouble().clamp(0.0, max),
+                min: 0,
+                max: max,
+                onChanged: _loading
+                    ? null
+                    : (v) => setState(() {
+                          _previewMs = v.round();
+                          _enProbe = null;
+                          _zhProbe = null;
+                        }),
+                onChangeEnd: _loading ? null : (_) => _preparePreview(),
+              ),
+            ),
+            _stepButton('+1s', 1000),
+            _stepButton('+5s', 5000),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepButton(String label, int delta) => TextButton(
+        onPressed: _loading ? null : () => _setPreviewMs(_previewMs + delta),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(40, 30),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 11)),
+      );
+
   Widget _buildCanvas(BuildContext context, Size size) {
     if (_loading && _previewFrame == null) {
       return const Center(child: CircularProgressIndicator());
@@ -319,7 +403,7 @@ class _OcrRegionSheetState extends State<OcrRegionSheet> {
             File(_previewFrame!),
             width: size.width,
             height: size.height,
-            fit: BoxFit.fill,
+            fit: BoxFit.contain,
             errorBuilder: (_, _, _) => Container(color: cs.surfaceContainerHighest),
           );
     return Stack(

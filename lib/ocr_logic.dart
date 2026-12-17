@@ -189,6 +189,26 @@ String ocrPreviewCommand(
 int ocrFrameTimeMs(int n, {double intervalSec = 1.0}) =>
     ((n - 1) * intervalSec * 1000).round();
 
+/// 预览帧时间夹取：不许越过视频末尾（留尾部保护，避免 -ss 定位后取不到帧）。
+/// [durationMs] <= 0 表示时长探测失败，此时不擅自改请求值，由界面如实提示「时长未知」。
+int clampPreviewTimeMs(int requestedMs, int durationMs, {int tailGuardMs = 500}) {
+  final req = requestedMs < 0 ? 0 : requestedMs;
+  if (durationMs <= 0) return req;
+  final max = durationMs - tailGuardMs;
+  return req > max ? (max < 0 ? 0 : max) : req;
+}
+
+/// 预览时间显示：mm:ss / h:mm:ss（与 SRT 时间串不同，不给毫秒）。
+String formatPreviewTime(int ms) {
+  final total = ms < 0 ? 0 : ms ~/ 1000;
+  final h = total ~/ 3600;
+  final m = (total % 3600) ~/ 60;
+  final s = total % 60;
+  final mm = m.toString().padLeft(2, '0');
+  final ss = s.toString().padLeft(2, '0');
+  return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
+}
+
 /// 一行 OCR 文本及其在画面中的归一化位置（0~1）。
 class OcrLine {
   final String text;

@@ -35,8 +35,10 @@ void main() {
   group('FeedSource 默认源 / 编解码 / 去重', () {
     test('默认源来自实测可达常量且全部启用', () {
       final def = defaultSources();
-      expect(def.length, kBuiltInFeedUrls.length);
-      expect(def.map((e) => e.url).toList(), kBuiltInFeedUrls);
+      // 两条 feed 端点 + 一条匿名搜索端点（结构不同，单独常量）。
+      expect(def.length, kBuiltInFeedUrls.length + 1);
+      expect(def.map((e) => e.url).take(kBuiltInFeedUrls.length).toList(), kBuiltInFeedUrls);
+      expect(def.last.url, kBuiltInSearchFeedUrl);
       expect(def.every((e) => e.enabled), true);
       expect(def.every((e) => !e.custom), true);
       expect(def.first.name, isNotEmpty);
@@ -50,7 +52,7 @@ void main() {
       ];
       list[1] = list[1].copyWith(enabled: false);
       final back = decodeSources(encodeSources(list));
-      expect(back.length, 3);
+      expect(back.length, 4);
       expect(back[1].enabled, false);
       expect(back.last.name, '第三页');
       expect(back.last.custom, true);
@@ -58,8 +60,8 @@ void main() {
     });
 
     test('坏缓存回落默认源，不返回空白页', () {
-      expect(decodeSources('坏 json').length, kBuiltInFeedUrls.length);
-      expect(decodeSources(null).length, kBuiltInFeedUrls.length);
+      expect(decodeSources('坏 json').length, defaultSources().length);
+      expect(decodeSources(null).length, defaultSources().length);
       expect(decodeSources('[]'), isNotEmpty);
     });
 
@@ -68,7 +70,7 @@ void main() {
         ...defaultSources(),
         defaultSources().first.copyWith(name: '重复源'),
       ]);
-      expect(merged.length, kBuiltInFeedUrls.length);
+      expect(merged.length, defaultSources().length);
       expect(merged.first.name, defaultSources().first.name);
     });
   });

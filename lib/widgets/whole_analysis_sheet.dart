@@ -174,8 +174,10 @@ class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
               onPressed: _viewPrompt,
             ),
           ] else if (_tab == 2) ...[
-            const Text('用手机本地的 Qwen2.5 模型逐句解析语法，完全离线。'
-                '首次需下载约 469MB 模型，之后不用再下。',
+            const Text('用手机本地的 Qwen2.5-0.5B 逐句解析、完全离线，'
+                '但质量不如豆包/在线大模型，只作没网时的兜底。'
+                '首次需下载约 469MB 模型，之后不用再下；'
+                '已有的在线/导入解析结果不会被覆盖。',
                 style: TextStyle(fontSize: 13)),
             const SizedBox(height: 12),
             FilledButton.icon(

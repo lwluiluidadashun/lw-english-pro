@@ -12,6 +12,14 @@ const List<String> kBuiltInFeedUrls = [
   'https://api.bilibili.com/x/web-interface/ranking/v2?rid=36&type=all',
 ];
 
+/// 2026-12-17 19:14 实测（工作机）：`/x/web-interface/wbi/search/type` 匿名 GET 5/5 code=0、
+/// 20 条/页、numResults=1000/numPages=50；`data.result` 里全是带 BV 号的真单条。
+/// 与 feed 端点结构不同（result 而非 list、标题带高亮、duration 为分:秒），故单独常量 +
+/// parseBiliSearch 分流，不塞进 kBuiltInFeedUrls 让 parseBiliFeed 误判成空源。
+/// 注意：其余 /wbi/ 端点仍需签名，护栏只对此精确路径开白名单。
+const String kBuiltInSearchFeedUrl =
+    'https://api.bilibili.com/x/web-interface/wbi/search/type?search_type=video&keyword=%E8%8B%B1%E8%AF%AD&page=1';
+
 const Map<String, String> kBiliRequestHeaders = {
   // 实测：带自定义 EngPro/2.7 后缀时 ranking 端点返回 -352 风控，用完整浏览器 UA 两个端点都 code=0。
   'User-Agent':
@@ -28,6 +36,7 @@ class SourceInfo {
 /// 给页面看的文字说明（不含可点 URL，避免又变成书签列表）。
 const List<SourceInfo> kReachableSources = [
   SourceInfo('B站热门 / 知识区排行', '热门端点稳定可达、排行端点偶发风控 -352 会如实提示；拉回来的每条都是带 BV 号的单条视频，点「导入」可真下载'),
+  SourceInfo('B站搜索（英语）', '匿名搜索端点实测可达，按关键词拿回带 BV 号的真单条；本地条目搜不到时会自动用它补结果'),
   SourceInfo('OpenSLR（LibriSpeech）', '约 1000 小时英语朗读音频 + 逐段对齐文本，CC BY 4.0；电脑下载后本地导入最实用'),
   SourceInfo('hf-mirror / GitHub', '项目模型与开源清单走这两个通道，实测可达；只放说明不托管内容'),
   SourceInfo('境外站点', 'TED / YouTube / BBC / LibriVox / archive.org 实测超时不可达，不内置成假链接'),

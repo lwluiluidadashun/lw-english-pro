@@ -20,6 +20,21 @@
 -dontwarn com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 -dontwarn com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions$Builder
 
+# 2026-12-17 真机 release 崩溃实证：ML Kit 靠反射实例化 ComponentRegistrar，
+# firebase-components 的 consumer 规则只有 `-keep class * implements ComponentRegistrar`
+# （见 configuration.txt），只保类名、不保无参 <init>() → R8 裁掉构造函数 →
+# 冷启动 `NoSuchMethodException: ...TextRegistrar.<init> []` → OCR 整条链不可用。
+# 官方实证 issue：techempower-org/candela#1727（2026-09-06，跨设备与 AGP 版本稳定复现）。
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}
+
+# 双语 OCR 真的用 latin + chinese 两套引擎；R8 把 Options$Builder 当未使用类裁掉
+# （mapping.txt 里 ChineseTextRecognizerOptions$Builder -> R8$$REMOVED$$CLASS$$379），
+# gms 内部混淆类还大量走注册/反射链，一并保留。规则限定在 ML Kit 命名空间，不动全包通配。
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+
 # Flutter deferred components / Play Core：本 App 不用动态功能模块，抑制告警
 -dontwarn com.google.android.play.core.splitcompat.SplitCompatApplication
 -dontwarn com.google.android.play.core.splitinstall.SplitInstallException

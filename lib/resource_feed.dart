@@ -132,6 +132,89 @@ List<ResourceItem> parseBiliFeed(String body, {String source = 'B站'}) {
   }
 }
 
+/// B站搜索接口 `/x/web-interface/wbi/search/type` 的解析：
+/// 2026-12-17 本机实测（5/5 code=0，20 条/页）字段与 popular 不同：
+/// `data.result`（不是 data.list）、标题带 `<em class="keyword">` 高亮、
+/// `pic` 是 `//i2.hdslb.com/...`、`duration` 是「分:秒」字符串、`play` 是播放数。
+/// 仍只保留 bvid 合法、能真导入的单条，坏数据返回空列表不抛异常。
+List<ResourceItem> parseBiliSearch(String body, {String source = 'B站搜索'}) {
+  try {
+    final decoded = json.decode(body);
+    if (decoded is! Map) return const [];
+    final code = decoded['code'];
+    if (code is num && code.toInt() != 0) return const [];
+    final data = decoded['data'];
+    final list = data is Map ? data['result'] : null;
+    if (list is! List) return const [];
+    final out = <ResourceItem>[];
+    for (final raw in list) {
+      if (raw is! Map) continue;
+      final bvid = (raw['bvid'] ?? '').toString();
+      final url = 'https://www.bilibili.com/video/$bvid';
+      if (!isImportableUrl(url)) continue;
+      final title = stripSearchHighlight((raw['title'] ?? '').toString()).trim();
+      if (title.isEmpty) continue;
+      final pic = (raw['pic'] ?? '').toString();
+      final cover = pic.startsWith('//') ? 'https:$pic' : pic;
+      final durRaw = (raw['duration'] ?? '').toString();
+      final author = (raw['author'] ?? '').toString();
+      final tname = (raw['typename'] ?? '').toString();
+      final parts = <String>[tname.isNotEmpty ? tname : source];
+      if (author.isNotEmpty) parts.add(author);
+      // 合集级超长时长不当单条显示，只在来源里标「合集」，不污染说明文本。
+      if (isCollectionDuration(durRaw)) parts.add('合集');
+      out.add(ResourceItem(
+        title: title,
+        url: url,
+        source: parts.join(' · '),
+        cover: cover,
+        note: (raw['description'] ?? '').toString(),
+        publishedAt: ((raw['pubdate'] as num?)?.toInt() ?? 0) * 1000,
+        durationSec: parseSearchDurationSec(durRaw),
+        viewCount: (raw['play'] as num?)?.toInt() ?? 0,
+      ));
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// 搜索结果标题里的高亮 `<em class="keyword">` 与常见 HTML 实体。
+String stripSearchHighlight(String raw) => raw
+    .replaceAll(RegExp(r'</?em[^>]*>'), '')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&#39;', "'");
+
+/// 搜索接口的 duration 是「分:秒」（实测 "22:17"、"2867:3"、"2494:14"）。
+/// 超过 6 小时的是合集总时长，不按单条视频时长显示（合集保护）。
+const int kMaxSingleDurationSec = 6 * 3600;
+
+int? _parseMinSec(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return null;
+  final parts = s.split(':');
+  if (parts.length != 2) return null;
+  final m = int.tryParse(parts[0].trim());
+  final sec = int.tryParse(parts[1].trim());
+  if (m == null || sec == null || m < 0 || sec < 0 || sec > 59) return null;
+  return m * 60 + sec;
+}
+
+int parseSearchDurationSec(String raw) {
+  final sec = _parseMinSec(raw);
+  if (sec == null || sec <= 0 || sec > kMaxSingleDurationSec) return 0;
+  return sec;
+}
+
+bool isCollectionDuration(String raw) {
+  final sec = _parseMinSec(raw);
+  return sec != null && sec > kMaxSingleDurationSec;
+}
+
 // 不放「考研 / 新闻」这类泛词：实测会把「考研政治/数学」误判成英语素材。
 const List<String> _kEnglishKeywords = [
   '英语', '英文', '口语', '听力', '精听', '外刊', '单词', '词汇', '语法', '翻译',

@@ -18,6 +18,7 @@ import '../analysis.dart';
 import '../db.dart';
 import '../learning.dart';
 import '../models.dart';
+import '../ondevice_llm.dart' show planOnDeviceOverwrite;
 import '../ondevice_llm_service.dart';
 import '../settings.dart';
 import '../srt.dart';
@@ -689,20 +690,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
 
     final sw = Stopwatch()..start();
+    int onDeviceSkipped = 0;
+    int preservedCount = 0;
+    int onDeviceCandidates = -1; // -1=非端侧路径
     try {
       Map<int, AnalysisResult> map;
       if (picked.rawText == '__ONDEVICE__') {
-        // 端侧模型：逐句语法解析，直接产出按行号的结果。
+        // 端侧只做离线兜底：先查已有来源，在线/导入结果不许被端侧覆盖。
+        final existing = await AppDb.instance.listAnalysisSources(id);
+        final writable = planOnDeviceOverwrite(
+          {for (var i = 0; i < lines.length; i++) i}, existing);
+        preservedCount = lines.length - writable.length;
         final items = <({int index, String english, String? translation})>[
           for (var i = 0; i < lines.length; i++)
-            (index: i, english: lines[i], translation: _subs[i].translation),
+            if (writable.contains(i))
+              (index: i, english: lines[i], translation: _subs[i].translation),
         ];
+        onDeviceCandidates = items.length;
         final llm = await OnDeviceLlmService.grammarBatch(
           items,
           onProgress: (stage, _) => _wholeProgress?.value = stage,
         );
-        map = llm.map((k, v) => MapEntry(k, AnalysisResult(
+        onDeviceSkipped = llm.skipped;
+        map = llm.items.map((k, v) => MapEntry(k, AnalysisResult(
               structure: v.structure,
+              phrases: v.phrases.map((e) => AiPhrase(e.phrase, e.meaning)).toList(),
               grammar: v.grammar,
               translation: v.translation,
             )));
@@ -718,7 +730,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
             : picked.rawText;
         map = parseWholeAnalysis(raw, lineCount: lines.length);
       }
-      if (map.isEmpty) throw Exception('没解析出可分配的句子，请确认结果含 index 行号或【句N】标题');
+      if (map.isEmpty) {
+        if (picked.source == 'ondevice' && onDeviceCandidates == 0) {
+          throw Exception('这 $preservedCount 句已有在线/导入解析结果，端侧兜底不覆盖；'
+              '要重解析请先删除对应句解');
+        }
+        if (picked.source == 'ondevice' && onDeviceSkipped > 0) {
+          throw Exception('端侧模型 $onDeviceSkipped 句都没出有效结果（已拒收示例复读，未入库）；'
+              '建议用导入结果或在线 AI');
+        }
+        throw Exception('没解析出可分配的句子，请确认结果含 index 行号或【句N】标题');
+      }
 
       // 批量写库 + 收集 payload 与译文，一次 setState 回填。
       final payloads = <int, String>{};
@@ -744,11 +766,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _ => '导入结果',
         };
         final hint = completionHint(map.length, lines.length);
+        final skippedHint = onDeviceSkipped > 0
+            ? '；端侧 $onDeviceSkipped 句未出有效结果（未入库、未覆盖）' : '';
+        final preservedHint = preservedCount > 0
+            ? '；已有 $preservedCount 句在线/导入结果未被覆盖' : '';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('全篇解析完成（$label）：已回填 ${map.length} 句，'
                 '${formatElapsed(sw.elapsedMilliseconds, lines.length)}'
-                '${hint == null ? '' : '；$hint'}'),
+                '${hint == null ? '' : '；$hint'}'
+                '$skippedHint$preservedHint'),
             duration: const Duration(seconds: 6),
           ),
         );

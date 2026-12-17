@@ -373,6 +373,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         builder: (_) => OcrRegionSheet(
           mediaPath: m.mediaPath,
           title: m.title,
+          // 起始预览帧；页面内会先探时长再夹取，用户可拖到真有字幕的时间点。
+          previewTimeMs: 6000,
         ),
       ),
     );

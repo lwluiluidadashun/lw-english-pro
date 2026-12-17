@@ -8,11 +8,13 @@ library;
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_min/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'asr_chunks.dart' show parseFfprobeDurationMs;
 import 'auto_subtitle.dart' show SubtitleCue, cuesToSrt;
 import 'ocr_bilingual.dart';
 import 'ocr_logic.dart';
@@ -65,6 +67,19 @@ TextRecognitionScript _scriptFor(OcrLang lang) => switch (lang) {
     };
 
 class OcrService {
+  /// 探测媒体时长（毫秒），供预览帧时间夹取；失败返回 0，由界面提示「时长未知」。
+  /// 复用 asr_chunks.dart 的 ffprobe 解析纯函数，不另立第二套时长口径。
+  static Future<int> probeMediaDurationMs(String mediaPath) async {
+    try {
+      final session = await FFprobeKit.getMediaInformation(mediaPath);
+      final info = session.getMediaInformation();
+      final d = parseFfprobeDurationMs(info?.getDuration());
+      return d == null ? 0 : d.inMilliseconds;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// 单帧试识别：用于「框完先试一帧让用户确认」。
   /// [lang] 指定用哪套引擎（默认英文/拉丁）；中文框传 chinese。
   /// 帧已由 extractPreviewFrame 裁到框内，这里返回识别到的最靠上高置信行，无则 null。
@@ -293,7 +308,19 @@ class OcrService {
     required OcrRegion region,
   }) async {
     final dir = await ocrFramesDir(tag);
-    final out = p.join(dir.path, 'preview.jpg');
+    // 文件名带时间点：换预览时间时 FileImage 不会命中同路径的旧帧缓存；
+    // 顺手清掉上一张，避免临时目录堆积。
+    final out = p.join(dir.path, 'preview_$timeMs.jpg');
+    for (final f in dir.listSync()) {
+      if (f is File &&
+          f.path != out &&
+          f.path.endsWith('.jpg') &&
+          p.basename(f.path).startsWith('preview_')) {
+        try {
+          f.deleteSync();
+        } catch (_) {}
+      }
+    }
     final cmd = ocrPreviewCommand(mediaPath, out, timeMs, region);
     final session = await FFmpegKit.execute(cmd);
     final rc = await session.getReturnCode();
