@@ -18,6 +18,9 @@ String buildWholePrompt(List<String> lines, {String level = kDefaultAnalysisLeve
   buf.writeln('{"index": 行号, "translation": "整句中文翻译", '
       '"structure": ["意群1","意群2"], "phrases": [{"phrase":"词组","meaning":"中文"}], '
       '"grammar": ["语法要点"]}');
+  buf.writeln('这是同一段连续字幕，请结合前后句上下文翻译与讲解：代词和省略的指代、'
+      '多义词取舍、人名与术语译法保持全篇一致；仍严格按输入行号逐句返回，'
+      '不合并、不拆分、不增删条目。');
   buf.writeln('只返回 JSON 数组，不要其他文字。句子如下：');
   for (var i = 0; i < lines.length; i++) {
     buf.writeln('${i + 1}. ${lines[i]}');

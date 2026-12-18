@@ -48,3 +48,22 @@ Map<int, String> planTranslationOverlay({
   }
   return out;
 }
+
+/// 端侧译文覆盖保护：端侧翻译只作备用兜底，已有译文的行一律不覆盖。
+/// [existing] 是内存字幕当前的中文（含双语 SRT 自带中文、已落库叠加的在线/导入译文），
+/// 端侧结果只补空白行；空输出与越界行不进计划。
+Map<int, String> planOnDeviceTranslations({
+  required List<String> translated,
+  required List<String?> existing,
+}) {
+  final out = <int, String>{};
+  final n = translated.length < existing.length ? translated.length : existing.length;
+  for (var i = 0; i < n; i++) {
+    final t = translated[i].trim();
+    if (t.isEmpty) continue;
+    final cur = existing[i];
+    if (cur != null && cur.trim().isNotEmpty) continue;
+    out[i] = t;
+  }
+  return out;
+}

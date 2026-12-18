@@ -26,14 +26,25 @@ String buildSearchFeedUrl(String keyword) =>
     'https://api.bilibili.com/x/web-interface/wbi/search/type'
     '?search_type=video&keyword=${Uri.encodeComponent(keyword.trim())}&page=1';
 
-/// 自定义源护栏：只允许与内置源同结构的 B站匿名 web-interface 端点。
+/// 开放素材源：只认自域下载页的 /feed/*.json，由 parseGenericFeed 解析。
+/// 白名单限定到我们自己可控的域，不引入任意第三方 RSS，从源头堵死假链接。
+bool isOpenFeedUrl(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.scheme != 'https') return false;
+  if (uri.host != kOpenFeedHost) return false;
+  return uri.path.startsWith('/feed/') && uri.path.endsWith('.json');
+}
+
+/// 自定义源护栏：B站匿名 web-interface 端点 + 自域受控 feed。
 /// WBI 签名(/wbi/)、空间(/space/)接口匿名会 -352/-799；境外源实测全超时。
-/// 这不是「任意 RSS 都能解析」的承诺——解析口径就是 parseBiliFeed 的 data.list + bvid。
+/// 这不是「任意 RSS 都能解析」的承诺——两路解析口径分别是
+/// parseBiliFeed 的 data.list + bvid 与 parseGenericFeed 的 items。
 bool isValidFeedUrl(String url) {
   final u = url.trim();
   if (u.isEmpty || u.length > 300) return false;
   final uri = Uri.tryParse(u);
   if (uri == null || uri.scheme != 'https') return false;
+  if (uri.host == kOpenFeedHost) return isOpenFeedUrl(u);
   if (uri.host != 'api.bilibili.com') return false;
   if (!uri.path.startsWith('/x/web-interface/')) return false;
   if (isSearchFeedUrl(u)) return _isValidSearchQuery(uri);
@@ -90,11 +101,14 @@ class FeedSource {
 }
 
 /// 默认源＝实测可达的匿名端点；名字给页面显示用。
-/// 第三条是搜索源（结构不同，_refresh 按 isSearchFeedUrl 分流解析）。
+/// 第三条是搜索源（data.result），第四条是自域受控开放素材（items），
+/// _refresh 分别按 isSearchFeedUrl / isOpenFeedUrl 分流解析。
+/// 新增内置源靠 mergeWithDefaults 的一次性迁移落到存量用户，不复活删过的源。
 List<FeedSource> defaultSources() => [
       FeedSource(name: 'B站热门', url: kBuiltInFeedUrls[0]),
       FeedSource(name: '知识区排行', url: kBuiltInFeedUrls[1]),
       FeedSource(name: '英语搜索', url: kBuiltInSearchFeedUrl),
+      FeedSource(name: '开放素材', url: kBuiltInOpenFeedUrl),
     ];
 
 /// 覆盖安装后「新增内置源」的一次性迁移。

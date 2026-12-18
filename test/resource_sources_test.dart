@@ -35,10 +35,11 @@ void main() {
   group('FeedSource 默认源 / 编解码 / 去重', () {
     test('默认源来自实测可达常量且全部启用', () {
       final def = defaultSources();
-      // 两条 feed 端点 + 一条匿名搜索端点（结构不同，单独常量）。
-      expect(def.length, kBuiltInFeedUrls.length + 1);
+      // 两条 feed 端点 + 一条匿名搜索端点 + 一条自域开放素材（结构不同，单独常量）。
+      expect(def.length, kBuiltInFeedUrls.length + 2);
       expect(def.map((e) => e.url).take(kBuiltInFeedUrls.length).toList(), kBuiltInFeedUrls);
-      expect(def.last.url, kBuiltInSearchFeedUrl);
+      expect(def[2].url, kBuiltInSearchFeedUrl);
+      expect(def.last.url, kBuiltInOpenFeedUrl);
       expect(def.every((e) => e.enabled), true);
       expect(def.every((e) => !e.custom), true);
       expect(def.first.name, isNotEmpty);
@@ -52,7 +53,7 @@ void main() {
       ];
       list[1] = list[1].copyWith(enabled: false);
       final back = decodeSources(encodeSources(list));
-      expect(back.length, 4);
+      expect(back.length, 5);
       expect(back[1].enabled, false);
       expect(back.last.name, '第三页');
       expect(back.last.custom, true);

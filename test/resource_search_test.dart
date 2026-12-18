@@ -84,20 +84,23 @@ void main() {
   });
 
   group('defaultSources 带上实测可达的英语搜索源', () {
-    test('默认源 = 两条 feed + 一条搜索，全部过护栏', () {
+    test('默认源 = 两条 feed + 一条搜索 + 一条开放素材，全部过护栏', () {
       final def = defaultSources();
-      expect(def.length, kBuiltInFeedUrls.length + 1);
-      expect(def.last.url, kBuiltInSearchFeedUrl);
+      expect(def.length, kBuiltInFeedUrls.length + 2);
+      expect(def[2].url, kBuiltInSearchFeedUrl);
+      expect(def.last.url, kBuiltInOpenFeedUrl);
+      expect(isOpenFeedUrl(def.last.url), true);
       expect(def.where((e) => isSearchFeedUrl(e.url)).length, 1);
       expect(def.every((e) => isValidFeedUrl(e.url)), true);
       expect(def.every((e) => e.enabled), true);
     });
 
-    test('搜索源往返编码不丢（不再被护栏当非法源丢弃）', () {
+    test('搜索源与开放源往返编码不丢（不再被护栏当非法源丢弃）', () {
       final encoded = encodeSources(defaultSources());
       final back = decodeSources(encoded);
       expect(back.length, defaultSources().length);
-      expect(back.last.url, kBuiltInSearchFeedUrl);
+      expect(back[2].url, kBuiltInSearchFeedUrl);
+      expect(back.last.url, kBuiltInOpenFeedUrl);
     });
   });
 

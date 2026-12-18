@@ -834,19 +834,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       );
       sw.stop();
       if (!mounted) return;
-      final items = <int, String>{
-        for (var i = 0; i < translated.length && i < _subs.length; i++)
-          if (translated[i].isNotEmpty) i: translated[i],
-      };
+      // 端侧只作备用：已有译文（SRT 自带中文、在线/导入豆包、已落库叠加）的行不覆盖。
+      final items = planOnDeviceTranslations(
+        translated: translated,
+        existing: _subs.map((s) => s.translation).toList(),
+      );
       await _persistTranslations(items);
       setState(() {
         for (final e in items.entries) _subs[e.key].translation = e.value;
       });
       Navigator.of(context).pop();
+      final produced = translated.where((t) => t.isNotEmpty).length;
+      final preserved = produced - items.length;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('端侧翻译完成：${translated.where((t) => t.isNotEmpty).length} 句，'
-              '${formatElapsed(sw.elapsedMilliseconds, lines.length)}'),
+          content: Text('端侧翻译完成：写入 ${items.length} 句，'
+              '${formatElapsed(sw.elapsedMilliseconds, lines.length)}'
+              '${preserved > 0 ? '；$preserved 句已有译文，未覆盖' : ''}'),
           duration: const Duration(seconds: 6),
         ),
       );

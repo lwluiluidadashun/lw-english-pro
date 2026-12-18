@@ -101,6 +101,47 @@ void main() {
     });
   });
 
+  group('planOnDeviceTranslations：端侧译文只作备用', () {
+    test('只补还没有中文的行，已有译文不覆盖', () {
+      expect(
+        planOnDeviceTranslations(
+          translated: ['端侧第一句', '端侧第二句', '端侧第三句'],
+          existing: [null, '豆包译文', ''],
+        ),
+        {0: '端侧第一句', 2: '端侧第三句'},
+      );
+    });
+
+    test('端侧空输出与越界行都不写入', () {
+      expect(
+        planOnDeviceTranslations(
+          translated: ['', '端侧第二句', '越界'],
+          existing: [null, null],
+        ),
+        {1: '端侧第二句'},
+      );
+    });
+
+    test('双语 SRT 自带中文也算已有译文', () {
+      expect(
+        planOnDeviceTranslations(
+          translated: ['端侧译文'],
+          existing: ['原字幕中文'],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('端侧翻译入口真的接上护栏，不直接 upsert 全部结果', () {
+      final s = src('lib/screens/player_screen.dart');
+      final start = s.indexOf('Future<void> _translateOnDevice()');
+      final end = s.indexOf('/// 全篇词汇表');
+      expect(start, greaterThan(0));
+      expect(end, greaterThan(start));
+      expect(s.substring(start, end), contains('planOnDeviceTranslations'));
+    });
+  });
+
   group('在线整篇请求参数', () {
     test('整篇超时随句数放宽但封顶，下限不低于单句的 45 秒', () {
       expect(wholeTimeoutSeconds(1), 48);

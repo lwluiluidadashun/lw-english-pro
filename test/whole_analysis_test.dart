@@ -16,6 +16,27 @@ void main() {
       expect(prompt, contains('translation'));
       expect(prompt, contains('grammar'));
     });
+
+    test('通篇消歧约束在 system 部分，不污染句子列表', () {
+      final prompt = buildWholePrompt(['Hello world.', 'Good morning.']);
+      final cut = prompt.indexOf('句子如下：');
+      expect(cut, greaterThan(0));
+      final systemPart = prompt.substring(0, cut);
+      final userPart = prompt.substring(cut);
+      expect(systemPart, contains('上下文'));
+      expect(systemPart, contains('不合并'));
+      expect(userPart, isNot(contains('上下文')));
+      expect(userPart, contains('1. Hello world.'));
+      expect(userPart, contains('2. Good morning.'));
+    });
+
+    test('档位约束与通篇消歧约束同在 system，档位仍在最前', () {
+      final prompt = buildWholePrompt(['Hello world.'], level: 'gaokao');
+      final cut = prompt.indexOf('句子如下：');
+      expect(prompt.substring(0, cut), contains('高考'));
+      expect(prompt.indexOf('高考'), lessThan(prompt.indexOf('上下文')));
+      expect(prompt.substring(0, cut), contains('上下文'));
+    });
   });
 
   group('解析全篇 JSON 数组', () {

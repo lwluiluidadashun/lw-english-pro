@@ -179,11 +179,14 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           failures.add('${src.name} HTTP ${resp.statusCode}');
           continue;
         }
-        // 搜索源返回 data.result、结构不同，按 URL 精确分流，别让热门解析器把它判成空源。
+        // 搜索源返回 data.result、开放素材源返回 items，按 URL 精确分流，
+        // 别让热门解析器把它们判成空源。
         final body = utf8.decode(resp.bodyBytes);
         final items = isSearchFeedUrl(src.url)
             ? parseBiliSearch(body, source: src.name)
-            : parseBiliFeed(body, source: src.name);
+            : isOpenFeedUrl(src.url)
+                ? parseGenericFeed(body, source: src.name)
+                : parseBiliFeed(body, source: src.name);
         if (items.isEmpty) failures.add('${src.name} 无有效条目（可能风控）');
         for (final it in items) {
           merged.putIfAbsent(it.url, () => it);

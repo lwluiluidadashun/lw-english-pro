@@ -14,14 +14,15 @@ void main() {
   group('内置源一次性迁移 mergeWithDefaults', () {
     final defs = defaultSources();
 
-    test('存量 2 条 + 未见过的第 3 条 → 补齐，原有启停状态不动', () {
+    test('存量 2 条 + 未见过的第 3/4 条 → 补齐，原有启停状态不动', () {
       final saved = [defs[0], defs[1].copyWith(enabled: false)];
       final out = mergeWithDefaults(saved, <String>{});
       expect(out.length, defs.length);
       expect(out[0].url, defs[0].url);
       expect(out[1].enabled, false, reason: '用户停用的源不能被迁移复活');
+      expect(out[2].url, kBuiltInSearchFeedUrl);
       expect(out.last.url, defs.last.url);
-      expect(out.last.url, kBuiltInSearchFeedUrl);
+      expect(out.last.url, kBuiltInOpenFeedUrl);
       expect(out.last.enabled, true);
       expect(out.last.custom, false);
     });

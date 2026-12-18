@@ -78,6 +78,39 @@ bool isImportableUrl(String url) {
   return false;
 }
 
+/// 解析自域受控 feed（{"items":[...]}）。
+/// 复用 ResourceItem.fromJson 的 isImportableUrl 判定：只有能被现有下载链路真导入的
+/// 单条才留下，频道/首页/空标题/坏数据一律过滤；解析异常返回空列表，不抛异常。
+/// 这是「文件即接口」的读方，源 URL 由 isValidFeedUrl 限死在自域 /feed/*.json。
+List<ResourceItem> parseGenericFeed(String body, {String source = '开放素材'}) {
+  try {
+    final decoded = json.decode(body);
+    if (decoded is! Map) return const [];
+    final items = decoded['items'];
+    if (items is! List) return const [];
+    final out = <ResourceItem>[];
+    for (final raw in items) {
+      final it = ResourceItem.fromJson(raw);
+      if (it == null) continue;
+      out.add(it.source.isEmpty
+          ? ResourceItem(
+              title: it.title,
+              url: it.url,
+              source: source,
+              cover: it.cover,
+              note: it.note,
+              publishedAt: it.publishedAt,
+              durationSec: it.durationSec,
+              viewCount: it.viewCount,
+            )
+          : it);
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// 自定义源输入：裸 BV 号补齐；整段分享文字抠出链接；不可导入的返回 null。
 String? normalizeCustomUrl(String raw) {
   final text = raw.trim();
@@ -232,7 +265,9 @@ bool englishRelatedTitle(String text) {
 /// 命中数不足 _kMinRelated 时用其他条目补齐到 limit，避免筛完只剩一条像空白页。
 const int _kMinRelated = 5;
 
-List<ResourceItem> selectFeedItems(List<ResourceItem> all, {int limit = 30}) {
+/// limit 2026-12-18 由 30 提到 60：开放素材源排在 _sources 末尾，
+/// 前面 B站三源已能凑出 20+ 条英语向命中，30 会把新源截到只剩 5 条（实测）。
+List<ResourceItem> selectFeedItems(List<ResourceItem> all, {int limit = 60}) {
   final matched = all.where((e) => englishRelatedTitle('${e.title} ${e.note}')).toList();
   if (matched.length >= _kMinRelated) return matched.take(limit).toList();
   final matchedUrls = matched.map((e) => e.url).toSet();

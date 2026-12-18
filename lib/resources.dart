@@ -6,7 +6,9 @@ library;
 /// 2026-12-17 实测（工作机，多轮）：popular 稳定 code=0，一次拉回 50 条带 BV 号的真单条；
 /// ranking(知识区排行) 偶发 -352 风控（同一 UA 时好时坏），失败时页面如实提示并只用 popular 条目 + 缓存，不留空白页。
 /// WBI 签名接口(/x/space/wbi/arc/search)、空间接口(/x/space/arc/search) 匿名会 -352/-799，不用。
-/// 境外源（YouTube/TED/BBC/acast/LibriVox/archive.org）实测全部超时，一律不内置。
+/// 境外源（YouTube/TED/BBC/acast/LibriVox/archive.org）实测全部超时，一律不内置为源。
+/// 例外：开放素材 feed 挂在自域下载页（手机端已在用、工作机多次回读 200），
+/// 由 parseGenericFeed 解析；feed 内容里的外链可达性由真机验，不是内置源 URL。
 const List<String> kBuiltInFeedUrls = [
   'https://api.bilibili.com/x/web-interface/popular?ps=50&pn=1',
   'https://api.bilibili.com/x/web-interface/ranking/v2?rid=36&type=all',
@@ -19,6 +21,17 @@ const List<String> kBuiltInFeedUrls = [
 /// 注意：其余 /wbi/ 端点仍需签名，护栏只对此精确路径开白名单。
 const String kBuiltInSearchFeedUrl =
     'https://api.bilibili.com/x/web-interface/wbi/search/type?search_type=video&keyword=%E8%8B%B1%E8%AF%AD&page=1';
+
+/// 自域受控开放素材 feed：手机端下载页同域（多次线上回读 200），内容由我们自己生成并逐条实测。
+/// 加素材只改这个 JSON，不用改 App、不用发版；源护栏只放行 kOpenFeedHost 的 /feed/*.json。
+const String kOpenFeedHost = 'engpro-download.app.workbuddy.host';
+/// 静态站分享码网关对所有路径生效（含 /feed/ 子目录）：不带 sharecode 一律
+/// 403「链接不完整」，带 ?sharecode= 才 200（2026-12-18 15:02 线上回读实证）。
+/// 网关按 URL 拦截，与 UA/Referer 无关，所以 App 内 _refresh 与 feed 里的
+/// 自域媒体直链都必须拼上它，否则源永远超时兜底、点了也下不动。
+const String kOpenShareCode = 'TZL2ZFQEYA';
+const String kBuiltInOpenFeedUrl =
+    'https://$kOpenFeedHost/feed/open_materials.json?sharecode=$kOpenShareCode';
 
 const Map<String, String> kBiliRequestHeaders = {
   // 实测：带自定义 EngPro/2.7 后缀时 ranking 端点返回 -352 风控，用完整浏览器 UA 两个端点都 code=0。
