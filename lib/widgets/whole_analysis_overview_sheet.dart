@@ -46,7 +46,7 @@ class _OverviewSheet extends StatefulWidget {
 
 class _OverviewSheetState extends State<_OverviewSheet> {
   late final Future<Map<int, String>> _future =
-      AppDb.instance.listAnalyses(widget.materialId);
+      AppDb.instance.listAnalyses(widget.materialId, texts: widget.lines);
 
   @override
   Widget build(BuildContext context) {

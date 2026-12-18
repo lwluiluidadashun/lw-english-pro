@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'package:engpro/whole_import.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,9 +36,28 @@ class _WholeAnalysisSheet extends StatefulWidget {
 }
 
 class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
-  int _tab = 0; // 0=在线 1=离线
+  int _tab = 0; // 0=在线 1=离线 2=端侧
   String? _error;
   bool _importing = false;
+  final TextEditingController _pasteCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _pasteCtrl.dispose();
+    super.dispose();
+  }
+
+  /// 豆包回复直接粘贴导入：不必先存 txt/json 再选文件。
+  /// 返回结构与「导入结果文件」完全一致，调用方解析链路一行不改。
+  Future<void> _submitPasted() async {
+    final text = normalizePastedWhole(_pasteCtrl.text);
+    if (text == null) {
+      setState(() => _error = '请先粘贴内容，或用「导入结果文件」选文件');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.pop(context, (rawText: text, source: 'import'));
+  }
 
   Future<void> _copyPrompt() async {
     await Clipboard.setData(ClipboardData(text: widget.prompt));
@@ -118,7 +138,8 @@ class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
       padding: EdgeInsets.only(
         left: 16, right: 16, bottom: MediaQuery.of(context).viewInsets.bottom + 16,
       ),
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -189,19 +210,41 @@ class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
               ),
             ),
           ] else ...[
-            const Text('1）复制提示词 → 粘贴给豆包；2）把豆包回复存成 txt/json → 导入。',
+            const Text('1）复制提示词 → 粘贴给豆包；2）把回复粘到下面，或选文件导入。',
                 style: TextStyle(fontSize: 13)),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.copy),
+                label: const Text('复制提示词'),
+                onPressed: _copyPrompt,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _pasteCtrl,
+              maxLines: 6,
+              minLines: 4,
+              decoration: const InputDecoration(
+                hintText: '把豆包的回答粘贴到这里\n（JSON 数组或【句N】分段都要带行号）',
+                border: OutlineInputBorder(),
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 10),
             Row(
               children: [
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.copy),
-                  label: const Text('复制提示词'),
-                  onPressed: _copyPrompt,
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.icon(
+                    icon: const Icon(Icons.input),
+                    label: const Text('导入粘贴内容'),
+                    onPressed: _submitPasted,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
                     icon: const Icon(Icons.file_open),
                     label: Text(_importing ? '读取中…' : '导入结果文件'),
                     onPressed: _importing ? null : _pickResultFile,
@@ -215,6 +258,7 @@ class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
             Text(_error!, style: TextStyle(color: cs.error, fontSize: 13)),
           ],
         ],
+        ),
       ),
     );
   }

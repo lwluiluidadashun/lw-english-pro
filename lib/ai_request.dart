@@ -49,6 +49,17 @@ Map<int, String> planTranslationOverlay({
   return out;
 }
 
+/// 句解指纹判定（口径 A，大哥 2026-12-18 拍板）：**空指纹＝信任旧行为**。
+/// 升级前已存的行、旧备份恢复的行都没有 `source_text`，一律放行不丢已有句解；
+/// 只有「保存时的英文原句」与「当前字幕该行英文」都非空且不相等时才判为串句。
+/// 与 `planTranslationOverlay` 的 `srcText.isNotEmpty && srcText != texts[i]` 同源，
+/// 三个读入口（getAnalysis / listAnalyses / listAnalysisSources）共用这一处判定，
+/// 不许在 UI 层另写一套，否则端侧覆盖护栏会放行过期来源。
+bool analysisSourceMatches(String stored, String current) {
+  if (stored.isEmpty || current.isEmpty) return true;
+  return stored == current;
+}
+
 /// 端侧译文覆盖保护：端侧翻译只作备用兜底，已有译文的行一律不覆盖。
 /// [existing] 是内存字幕当前的中文（含双语 SRT 自带中文、已落库叠加的在线/导入译文），
 /// 端侧结果只补空白行；空输出与越界行不进计划。

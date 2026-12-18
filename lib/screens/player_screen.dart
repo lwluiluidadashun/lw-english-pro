@@ -608,7 +608,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_subs.isEmpty) return;
     if (idx < 0 || idx >= _subs.length) return;
     final line = _subs[idx];
-    final saved = await AppDb.instance.getAnalysis(widget.item.id!, idx);
+    final saved = await AppDb.instance.getAnalysis(
+      widget.item.id!,
+      idx,
+      currentText: line.text,
+    );
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -698,7 +702,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       Map<int, AnalysisResult> map;
       if (picked.rawText == '__ONDEVICE__') {
         // 端侧只做离线兜底：先查已有来源，在线/导入结果不许被端侧覆盖。
-        final existing = await AppDb.instance.listAnalysisSources(id);
+        final existing = await AppDb.instance.listAnalysisSources(id, texts: lines);
         final writable = planOnDeviceOverwrite(
           {for (var i = 0; i < lines.length; i++) i}, existing);
         preservedCount = lines.length - writable.length;
@@ -750,7 +754,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         payloads[e.key] = json.encode(e.value.toJson());
         if (e.value.translation.isNotEmpty) translations[e.key] = e.value.translation;
       }
-      await AppDb.instance.saveAnalysesBatch(id, payloads, source: picked.source);
+      await AppDb.instance.saveAnalysesBatch(id, payloads,
+          source: picked.source, lines: lines);
       await _persistTranslations(translations);
       sw.stop();
       if (mounted) {
@@ -1854,6 +1859,7 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
       widget.lineIndex,
       jsonEncode(r.toJson()),
       source: source,
+      sourceText: widget.sentence,
     );
     if (mounted) {
       setState(() {

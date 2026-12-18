@@ -108,7 +108,7 @@ class AppDb {
     final dir = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dir, 'engpro.db'),
-      version: 5,
+      version: 6,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE materials(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -128,7 +128,7 @@ class AppDb {
         await d.execute('''CREATE TABLE analyses(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           material_id INTEGER, line_index INTEGER, payload TEXT,
-          source TEXT, updated_at INTEGER,
+          source TEXT, source_text TEXT NOT NULL DEFAULT '', updated_at INTEGER,
           UNIQUE(material_id, line_index))''');
         await d.execute('''CREATE TABLE saved_sentences(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -154,7 +154,7 @@ class AppDb {
             await d.execute('''CREATE TABLE analyses(
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               material_id INTEGER, line_index INTEGER, payload TEXT,
-              source TEXT, updated_at INTEGER,
+              source TEXT, source_text TEXT NOT NULL DEFAULT '', updated_at INTEGER,
               UNIQUE(material_id, line_index))''');
           } catch (_) {}
         }
@@ -182,6 +182,14 @@ class AppDb {
               translation TEXT NOT NULL, source_text TEXT NOT NULL DEFAULT '',
               updated_at INTEGER,
               UNIQUE(material_id, line_index))''');
+          } catch (_) {}
+        }
+        if (from < 6) {
+          // 只加列、不重建表、不迁数据：存量老行的 source_text 为 DEFAULT ''，
+          // 按口径 A「空指纹＝信任旧行为」放行，不丢已有句解。
+          try {
+            await d.execute(
+                "ALTER TABLE analyses ADD COLUMN source_text TEXT NOT NULL DEFAULT ''");
           } catch (_) {}
         }
       },
@@ -235,46 +243,65 @@ class AppDb {
 
   // ---------- analyses（句解结果，在线与离线统一存这里） ----------
 
-  /// 读取某条字幕的句解结果
-  Future<String?> getAnalysis(int materialId, int lineIndex) async {
+  /// 读取某条字幕的句解结果。[currentText] 是当前字幕该行英文；
+  /// 传了才做指纹比对（口径 A：空指纹放行、非空且对不上判失效，不串句）。
+  Future<String?> getAnalysis(int materialId, int lineIndex,
+      {String? currentText}) async {
     final d = await db;
     final rows = await d.query('analyses',
         where: 'material_id = ? AND line_index = ?',
         whereArgs: [materialId, lineIndex],
         limit: 1);
     if (rows.isEmpty) return null;
+    if (!analysisSourceMatches(
+        (rows.first['source_text'] ?? '').toString(), currentText ?? '')) {
+      return null;
+    }
     return rows.first['payload'] as String?;
   }
 
-  /// 读取整份资料的所有句解
-  Future<Map<int, String>> listAnalyses(int materialId) async {
+  /// 读取整份资料的所有句解；[texts] 为当前字幕英文，按同一判定过滤过期行。
+  /// 不传时行为与旧版一致（备份/无字幕场景零回归）。
+  Future<Map<int, String>> listAnalyses(int materialId,
+      {List<String>? texts}) async {
     final d = await db;
     final rows = await d.query('analyses', where: 'material_id = ?', whereArgs: [materialId]);
     final out = <int, String>{};
     for (final r in rows) {
-      out[(r['line_index'] ?? 0) as int] = (r['payload'] ?? '') as String;
+      final i = (r['line_index'] ?? 0) as int;
+      final cur = texts != null && i >= 0 && i < texts.length ? texts[i] : '';
+      if (!analysisSourceMatches((r['source_text'] ?? '').toString(), cur)) continue;
+      out[i] = (r['payload'] ?? '') as String;
     }
     return out;
   }
 
   /// 每个已解析句子的来源（online / import / whole / ondevice），
   /// 供端侧解析前判「哪些行可以写」，避免差结果覆盖已有的在线/导入结果。
-  Future<Map<int, String>> listAnalysisSources(int materialId) async {
+  /// 同样按指纹过滤：换字幕后的过期来源不能挡住重新解析。
+  Future<Map<int, String>> listAnalysisSources(int materialId,
+      {List<String>? texts}) async {
     final d = await db;
     final rows = await d.query('analyses',
-        columns: ['line_index', 'source'],
+        columns: ['line_index', 'source', 'source_text'],
         where: 'material_id = ?', whereArgs: [materialId]);
-    return <int, String>{
-      for (final r in rows) (r['line_index'] ?? 0) as int: (r['source'] ?? '') as String,
-    };
+    final out = <int, String>{};
+    for (final r in rows) {
+      final i = (r['line_index'] ?? 0) as int;
+      final cur = texts != null && i >= 0 && i < texts.length ? texts[i] : '';
+      if (!analysisSourceMatches((r['source_text'] ?? '').toString(), cur)) continue;
+      out[i] = (r['source'] ?? '') as String;
+    }
+    return out;
   }
 
-  /// 保存句解结果
+  /// 保存句解结果；[sourceText] 是保存时的英文原句，换字幕后靠它防串句。
   Future<void> saveAnalysis(
     int materialId,
     int lineIndex,
     String payload, {
     String source = 'online',
+    String sourceText = '',
   }) async {
     final d = await db;
     await d.insert(
@@ -284,17 +311,20 @@ class AppDb {
         'line_index': lineIndex,
         'payload': payload,
         'source': source,
+        'source_text': sourceText,
         'updated_at': DateTime.now().millisecondsSinceEpoch,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
-  /// 批量写入全篇句解（单事务，避免逐条写盘）。[items] 为 行号→payload。
+  /// 批量写入全篇句解（单事务，避免逐条写盘）。[items] 为 行号→payload，
+  /// [lines] 为当前字幕英文，按行号一起存内容指纹。
   Future<void> saveAnalysesBatch(
     int materialId,
     Map<int, String> items, {
     String source = 'whole',
+    List<String>? lines,
   }) async {
     if (items.isEmpty) return;
     final d = await db;
@@ -309,6 +339,8 @@ class AppDb {
             'line_index': e.key,
             'payload': e.value,
             'source': source,
+            'source_text':
+                lines != null && e.key >= 0 && e.key < lines.length ? lines[e.key] : '',
             'updated_at': now,
           },
           conflictAlgorithm: ConflictAlgorithm.replace,

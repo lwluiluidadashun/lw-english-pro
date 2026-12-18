@@ -178,11 +178,12 @@ void main() {
   });
 
   group('源码护栏：译文持久化真的接上各入口', () {
-    test('db 升到 version 5 且建 sub_translations 表', () {
+    test('db 升到 version 6 且建 sub_translations 表', () {
       final s = src('lib/db.dart');
-      expect(s, contains('version: 5'));
+      expect(s, contains('version: 6'));
       expect(s, contains('CREATE TABLE sub_translations'));
       expect(s, contains("if (from < 5)"));
+      expect(s, contains("if (from < 6)"));
       expect(s, contains('saveTranslationBatch'));
       expect(s, contains('listTranslations'));
     });
