@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'analysis_level.dart';
 import 'settings.dart';
 
 class AiException implements Exception {
@@ -32,6 +33,10 @@ class AiService {
       '{"translation":"整句中文翻译","structure":["意群|中文",...],'
       '"phrases":[{"phrase":"词组","meaning":"释义"}],'
       '"grammar":["语法/搭配/发音要点，每条一句"]}';
+
+  /// 实际发出的单句句解提示词：在固定 schema 前追加档位的讲解深度约束。
+  static String explainSystemPromptFor(String level) =>
+      withAnalysisLevel(explainSystemPrompt, level);
 
   static String get _endpoint {
     var b = AppSettings.aiBaseUrl.trim();
@@ -113,7 +118,7 @@ class AiService {
   /// AI 句解：翻译 + 意群 + 词组 + 语法点
   static Future<AiExplain> explain(String sentence) async {
     final content = await _chat([
-      {'role': 'system', 'content': explainSystemPrompt},
+      {'role': 'system', 'content': explainSystemPromptFor(AppSettings.analysisLevel)},
       {'role': 'user', 'content': sentence},
     ]);
     try {

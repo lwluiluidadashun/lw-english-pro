@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'analysis_level.dart';
+
 /// 一套皮肤 = 一个种子色 + 名称；主题模式（跟随系统/浅/深）单独存
 class AppSkin {
   final String name;
@@ -42,6 +44,17 @@ class AppSettings {
     await _p?.setString('ai_base_url', baseUrl.trim());
     await _p?.setString('ai_api_key', apiKey.trim());
     await _p?.setString('ai_model', model.trim());
+  }
+
+  /// 语法分析目标档位（只影响提示词深度，不影响已保存的解析结果）。
+  static String get analysisLevel {
+    final v = _p?.getString('analysis_level') ?? kDefaultAnalysisLevel;
+    return isValidAnalysisLevel(v) ? v : kDefaultAnalysisLevel;
+  }
+
+  static Future<void> setAnalysisLevel(String v) async {
+    if (!isValidAnalysisLevel(v)) return;
+    await _p?.setString('analysis_level', v);
   }
 
   static double get ttsRate => _p?.getDouble('tts_rate') ?? 0.45;

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../analysis_level.dart';
 import '../db.dart';
 import '../dict.dart';
 import '../export.dart';
@@ -25,6 +26,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _key;
   late TextEditingController _model;
   late double _rate;
+  late String _level;
   bool _showKey = false;
   bool _busy = false;
 
@@ -35,6 +37,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _key = TextEditingController(text: AppSettings.aiApiKey);
     _model = TextEditingController(text: AppSettings.aiModel);
     _rate = AppSettings.ttsRate;
+    _level = AppSettings.analysisLevel;
   }
 
   @override
@@ -242,7 +245,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 10),
           FilledButton.icon(onPressed: _saveAi, icon: const Icon(Icons.save_outlined), label: const Text('保存 AI 设置')),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _level,
+            decoration: const InputDecoration(
+              labelText: '语法分析目标（按谁的水平讲解）',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final l in kAnalysisLevels)
+                DropdownMenuItem(value: l.id, child: Text(l.label)),
+            ],
+            onChanged: (v) async {
+              if (v == null) return;
+              final messenger = ScaffoldMessenger.of(context);
+              await AppSettings.setAnalysisLevel(v);
+              if (!mounted) return;
+              setState(() => _level = v);
+              messenger.showSnackBar(
+                  SnackBar(content: Text('分析目标：${analysisLevelLabel(v)}')));
+            },
+          ),
           const SizedBox(height: 6),
+          Text('影响在线解析、全篇提示词和「复制这段提示词」；端侧小模型与已保存的解析结果不受影响。',
+              style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5)),
           Text('不填也能离线使用：播放、字幕、查词、发音、生词本、复习、统计全部离线可用。AI 只用于句解和语境释义。',
               style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5)),
 
@@ -354,7 +380,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _header('关于', cs),
           const SizedBox(height: 6),
           Text(
-            '李武英语进阶 v2.11.0\n'
+            '李武英语进阶 v2.12.0\n'
             '离线优先 · 在线增强（BYOK）\n'
             '离线词典：ECDICT 富词库，约 ${DictService.ready ? DictService.baseWordCount : 58261} 主词条 + 887 常用短语\n'
             '在线能力：链接下载视频 / AI 句解（在线+离线导入）/ 在线例句（有道+维基双源接力，带中文翻译）/ 扩展词包下载 / 在线词典源',

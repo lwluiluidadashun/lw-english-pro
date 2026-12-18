@@ -14,6 +14,7 @@ import 'package:video_player/video_player.dart';
 
 import '../ai.dart';
 import '../ai_request.dart';
+import '../analysis_level.dart';
 import '../analysis.dart';
 import '../db.dart';
 import '../learning.dart';
@@ -652,7 +653,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openWholeAnalysis() async {
     if (_subs.isEmpty || widget.item.id == null) return;
     final lines = _subs.map((s) => s.text).toList();
-    final prompt = buildWholePrompt(lines);
+    final prompt = buildWholePrompt(lines, level: AppSettings.analysisLevel);
 
     // 先把全篇提示词拆成 system / user，便于在线发送。
     final systemPart = prompt.substring(0, prompt.indexOf('句子如下：'));
@@ -1820,7 +1821,7 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
 
   /// 让「发出去的提示词」在 App 内可见，不再只存在于代码里。
   Future<void> _showExplainPrompt() async {
-    final p = AiService.explainSystemPrompt;
+    final p = AiService.explainSystemPromptFor(AppSettings.analysisLevel);
     await showDialog<void>(
       context: context,
       builder: (dctx) => AlertDialog(
@@ -2023,12 +2024,7 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
               ),
               const SizedBox(height: 8),
               Text(
-                '请用英语老师身份讲解这句英文（来自视频字幕），用中文输出，格式如下：\n'
-                '翻译：整句中文翻译\n'
-                '意群：\n1. 英文片段 | 中文\n2. 英文片段 | 中文\n'
-                '重点词组：\n- 词组 — 中文释义\n'
-                '语法要点：\n- 一条一句\n'
-                '原句：${widget.sentence}',
+                _importPromptText(),
                 style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5),
               ),
               const SizedBox(height: 8),
@@ -2083,14 +2079,20 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
     );
   }
 
+  /// 页面展示的模板与复制出去的提示词同源，避免两处口径不一致。
+  String _importPromptText() => withAnalysisLevel(
+        '请用英语老师身份讲解这句英文（来自视频字幕），用中文输出，格式如下：\n'
+            '翻译：整句中文翻译\n'
+            '意群：\n1. 英文片段 | 中文\n2. 英文片段 | 中文\n'
+            '重点词组：\n- 词组 — 中文释义\n'
+            '语法要点：\n- 一条一句\n'
+            '原句：${widget.sentence}',
+        AppSettings.analysisLevel,
+      );
+
   /// 复制提示词模板到剪贴板
   Future<void> _copyPrompt() async {
-    final prompt = '请用英语老师身份讲解这句英文（来自视频字幕），用中文输出，格式如下：\n'
-        '翻译：整句中文翻译\n'
-        '意群：\n1. 英文片段 | 中文\n2. 英文片段 | 中文\n'
-        '重点词组：\n- 词组 — 中文释义\n'
-        '语法要点：\n- 一条一句\n'
-        '原句：${widget.sentence}';
+    final prompt = _importPromptText();
     try {
       await Clipboard.setData(ClipboardData(text: prompt));
       if (!mounted) return;

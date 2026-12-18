@@ -5,10 +5,14 @@ library;
 import 'dart:convert';
 
 import 'analysis.dart';
+import 'analysis_level.dart';
 
 /// 导出给豆包/大模型的提示词：要求按句号返回 JSON 数组。
-String buildWholePrompt(List<String> lines) {
+/// [level] 只追加讲解深度约束，不改四块 schema；默认档与原版逐字一致。
+String buildWholePrompt(List<String> lines, {String level = kDefaultAnalysisLevel}) {
   final buf = StringBuffer();
+  final instruction = analysisLevelInstruction(level);
+  if (instruction.isNotEmpty) buf.writeln(instruction);
   buf.writeln('请逐句分析下面的英文字幕，严格按输入的句子顺序和行号返回。');
   buf.writeln('返回一个 JSON 数组，每个元素形如：');
   buf.writeln('{"index": 行号, "translation": "整句中文翻译", '
