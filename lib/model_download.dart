@@ -18,12 +18,30 @@ enum ModelFileState {
 const String kModelHost =
     'https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main';
 
-/// ggml 模型文件名。
-String modelFileName(String modelName) => 'ggml-$modelName.bin';
+/// q8 量化档的逻辑名（下载 ggml-base-q8_0.bin，落盘成 ggml-base.bin 放独立目录）。
+/// 为什么落盘名去掉 -q8_0：whisper_flutter_new 的 WhisperModel 枚举只有 base，
+/// 库按 ggml-base.bin 找文件；原生层按文件内容识别量化类型，不认文件名后缀。
+const String kQuantizedBaseName = 'base-q8';
+
+/// 是否量化档（需要独立目录 + 特殊下载名）。
+bool isQuantizedModel(String name) => name == kQuantizedBaseName;
+
+/// 库枚举名：量化档复用 base，其余原样。传给 Whisper(model:) 用。
+String libModelName(String name) => isQuantizedModel(name) ? 'base' : name;
+
+/// 独立目录后缀：量化档单独放，避免覆盖同名的标准 f16 模型；标准档为空。
+String modelDirSuffix(String name) => isQuantizedModel(name) ? name : '';
+
+/// 下载用的远端文件名（含 -q8_0 后缀）。
+String remoteModelFileName(String name) =>
+    isQuantizedModel(name) ? 'ggml-base-q8_0.bin' : 'ggml-$name.bin';
+
+/// 落盘到本地的文件名。量化档落盘成 ggml-base.bin（库按此名加载）。
+String modelFileName(String name) => 'ggml-${libModelName(name)}.bin';
 
 /// 模型下载 URL。
 String modelDownloadUrl(String host, String modelName) =>
-    '${host.replaceAll(RegExp(r'/$'), '')}/${modelFileName(modelName)}';
+    '${host.replaceAll(RegExp(r'/$'), '')}/${remoteModelFileName(modelName)}';
 
 /// 模型文件精确字节数（2026-12-16 从镜像源 HEAD 实测）。
 /// 未知模型返回 0，表示不做大小校验。
@@ -41,14 +59,18 @@ int expectedModelBytes(String modelName) {
       return 3094623691;
     case 'large-v2':
       return 3094623691;
+    case 'base-q8':
+      return 81768585; // 镜像源 HEAD 实测 2026-12-19
     default:
       return 0;
   }
 }
 
 /// 全部可选档位（供 UI 列表；顺序从快到准）。
+/// base-q8 插在 tiny 与 base 之间：比 base 快、体积约 55%，精度略降。
 const List<String> kAllWhisperModels = [
   'tiny',
+  'base-q8',
   'base',
   'small',
   'medium',
@@ -63,6 +85,7 @@ String whisperModelLabel(String modelName) {
   final mb = expectedModelBytes(modelName) / 1024 / 1024;
   return switch (modelName) {
     'tiny' => 'tiny · ${mb.toStringAsFixed(0)}MB · 最快',
+    'base-q8' => 'base-q8 · ${mb.toStringAsFixed(0)}MB · 量化加速（推荐试）',
     'base' => 'base · ${mb.toStringAsFixed(0)}MB · 均衡',
     'small' => 'small · ${mb.toStringAsFixed(0)}MB · 更准',
     'medium' => 'medium · ${mb.round()}MB · 高精度',

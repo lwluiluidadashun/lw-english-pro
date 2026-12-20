@@ -7,6 +7,7 @@ import '../models.dart';
 import '../online_dict.dart';
 import '../online_tts.dart';
 import '../tts_service.dart';
+import '../word_family.dart';
 import 'dict_sources_sheet.dart';
 
 /// 点词弹窗：离线丰富释义 + 发音 + 加入生词本 + 在线例句 + （联网）AI 语境释义
@@ -174,6 +175,45 @@ class _WordSheetState extends State<_WordSheet> {
         padding: const EdgeInsets.only(top: 14, bottom: 6),
         child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary)),
       );
+
+  /// 词族分区：把同义词（在线）/同根词（离线）/常用搭配（离线）聚合成一个统一区。
+  /// 低风险版——不画思维导图、不臆造反义词/形近词（本地词典无可靠数据源）；
+  /// 只把已有的三类数据聚到一起、去重、限幅。空则返回空列表（分区不显示）。
+  List<Widget> _wordFamilySection(ColorScheme cs) {
+    final groups = buildWordFamily(
+      synonyms: _online?.synonyms ?? const [],
+      sameRoot: _sameRoot.map((e) => e.word),
+      phrases: _phrases.map((e) => e.word),
+    );
+    if (groups.isEmpty) return const [];
+    final out = <Widget>[_sectionTitle('词族', cs)];
+    for (final g in groups) {
+      out.add(Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text('${g.label}：',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+      ));
+      out.add(Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final w in g.words)
+              ActionChip(
+                label: Text(w, style: const TextStyle(fontSize: 12)),
+                onPressed: () {
+                  Navigator.pop(context);
+                  showWordSheet(context,
+                      word: w, sentence: widget.sentence, materialId: widget.materialId);
+                },
+              ),
+          ],
+        ),
+      ));
+    }
+    return out;
+  }
 
   /// 英音 / 美音 发音按钮：联网用有道真人录音（英美真的不同），断网降级系统 TTS。
   /// 点完用 snackbar 如实告知这次用的是哪个音源，不把降级冒充真人音。
@@ -376,6 +416,9 @@ class _WordSheetState extends State<_WordSheet> {
                     ),
                 ] else
                   Text('离线词典未收录该词', style: dt.bodyMedium?.copyWith(color: cs.outline)),
+                // 词族分区：同义词/同根词/常用搭配聚合成一个统一区，三块可点跳转查词。
+                // 同义词、同根词原独立块已并入此处；常用短语保留带释义块（含额外信息）。
+                ..._wordFamilySection(cs),
                 if (_phrases.isNotEmpty) ...[
                   _sectionTitle('常用短语', cs),
                   for (final ph in _phrases.take(6))
@@ -395,24 +438,6 @@ class _WordSheetState extends State<_WordSheet> {
                         style: dt.bodyMedium,
                       ),
                     ),
-                ],
-                if (_sameRoot.isNotEmpty) ...[
-                  _sectionTitle('同根词', cs),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final r in _sameRoot)
-                        ActionChip(
-                          label: Text(r.word),
-                          onPressed: () {
-                            Navigator.pop(context);
-                            showWordSheet(context,
-                                word: r.word, sentence: widget.sentence, materialId: widget.materialId);
-                          },
-                        ),
-                    ],
-                  ),
                 ],
                 const SizedBox(height: 12),
                 Text('语境：${widget.sentence}', style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
@@ -515,18 +540,6 @@ class _WordSheetState extends State<_WordSheet> {
                           ),
                         ),
                       ),
-                  if (_online!.synonyms.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text('同义词', style: dt.bodySmall?.copyWith(color: cs.primary, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final s in _online!.synonyms.take(8)) _chip(s, cs),
-                      ],
-                    ),
-                  ],
                 ],
                 const SizedBox(height: 6),
                 // 换其他词典查（免费源 + 付费源）

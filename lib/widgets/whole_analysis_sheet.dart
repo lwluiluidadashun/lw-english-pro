@@ -16,20 +16,29 @@ typedef WholeAnalysisResult = ({String rawText, String source});
 Future<WholeAnalysisResult?> showWholeAnalysisSheet(
   BuildContext context, {
   required String prompt,
+  String? doubaoPrompt,
   required int lineCount,
 }) {
   return showModalBottomSheet<WholeAnalysisResult>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _WholeAnalysisSheet(prompt: prompt, lineCount: lineCount),
+    builder: (_) => _WholeAnalysisSheet(
+      prompt: prompt,
+      doubaoPrompt: doubaoPrompt,
+      lineCount: lineCount,
+    ),
   );
 }
 
 class _WholeAnalysisSheet extends StatefulWidget {
   final String prompt;
+  /// 复制给豆包用的提示词（带文件生成指令）；为空时回退到 [prompt]。
+  /// 在线 tab 展示/发送仍用 [prompt]，两者互不污染。
+  final String? doubaoPrompt;
   final int lineCount;
-  const _WholeAnalysisSheet({required this.prompt, required this.lineCount});
+  const _WholeAnalysisSheet(
+      {required this.prompt, this.doubaoPrompt, required this.lineCount});
 
   @override
   State<_WholeAnalysisSheet> createState() => _WholeAnalysisSheetState();
@@ -60,10 +69,10 @@ class _WholeAnalysisSheetState extends State<_WholeAnalysisSheet> {
   }
 
   Future<void> _copyPrompt() async {
-    await Clipboard.setData(ClipboardData(text: widget.prompt));
+    await Clipboard.setData(ClipboardData(text: widget.doubaoPrompt ?? widget.prompt));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('提示词已复制，粘贴给豆包后把结果导入回来')),
+      const SnackBar(content: Text('提示词已复制，粘贴给豆包可生成 .json 文件，下载后导入回来')),
     );
   }
 

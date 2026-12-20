@@ -211,6 +211,26 @@ double progressFraction({required int posMs, required int durationMs}) {
   return (posMs / durationMs).clamp(0.0, 1.0);
 }
 
+/// 竖屏播放器视频舞台的最大高度：给下方字幕列表与控制区留出可操作空间。
+///
+/// 竖屏短视频（宽高比 < 1）在竖屏页按屏宽撑满时，高度 = 屏宽 / aspectRatio
+/// 会超过整屏，把字幕列表和底部解析按钮挤出屏幕（大哥 12-19 竖屏视频反馈）。
+/// 本函数给出高度上限：
+/// - 横屏视频（aspectRatio >= 1）自然高度本就小，返回自然高度，零回归；
+/// - 竖屏视频按 [maxFraction] 截断，画面按原比例缩宽、两侧留黑。
+/// 非法入参返回 0，调用方据此退化为不设上限。
+double videoStageMaxHeight({
+  required double aspectRatio,
+  required double screenWidth,
+  required double availableHeight,
+  double maxFraction = 0.45,
+}) {
+  if (aspectRatio <= 0 || screenWidth <= 0 || availableHeight <= 0) return 0;
+  final natural = screenWidth / aspectRatio;
+  final cap = availableHeight * maxFraction.clamp(0.0, 1.0);
+  return natural > cap ? cap : natural;
+}
+
 /// 字幕列表真实几何居中：把 getOffsetToReveal 给出的目标偏移夹进可滚动范围。
 /// 列表不可滚动或上界非法时一律返回 0，不产生越界 animateTo。
 double clampScrollTarget({required double target, required double maxScrollExtent}) {

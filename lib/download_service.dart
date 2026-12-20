@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
 import 'package:http/http.dart' as http;
+import 'package:engpro/ted_link.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
@@ -37,6 +40,7 @@ enum DownloadStage { resolve, downloading, done }
 /// 3. HLS 分片流（.m3u8，未加密）
 /// 4. 直链（.mp4/.mp3/.webm/.m4a...，也支持无扩展名但返回音视频类型）
 /// 5. 通用网页：自动从 og:video / twitter:player:stream / <video> / JSON-LD 中找视频
+/// 6. TED 演讲页：官方 transcript 出 SRT + HLS 双路（视频/音轨）本地合并出有声 mp4
 class DownloadService {
   static const String ua =
       'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
@@ -371,6 +375,9 @@ class DownloadService {
         throw Exception('请输入以 http(s):// 开头的完整链接（也可直接粘贴 B 站 BV 号）');
       }
     }
+    if (isTedTalkUrl(url)) {
+      return _downloadTed(url, onStage: onStage, wantSubtitle: wantSubtitle);
+    }
     if (isYouTube(url)) {
       return _downloadYouTube(url, onStage: onStage, wantSubtitle: wantSubtitle);
     }
@@ -526,12 +533,73 @@ class DownloadService {
     }
   }
 
+  // ---------------- TED 演讲页（官方字幕 + 双路音视频） ----------------
+
+  static Future<DownloadResult> _downloadTed(
+    String url, {
+    bool wantSubtitle = true,
+    void Function(DownloadStage stage, double progress, String message)? onStage,
+  }) async {
+    onStage?.call(DownloadStage.resolve, 0.01, '解析 TED 演讲页…');
+    final client = http.Client();
+    String html;
+    try {
+      // 报告实测：完整 Chrome UA 会 403，裸 Mozilla/5.0 正常。
+      final resp = await client.get(Uri.parse(url), headers: {
+        'User-Agent': 'Mozilla/5.0',
+        'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8',
+      }).timeout(const Duration(seconds: 25));
+      if (resp.statusCode != 200) {
+        throw Exception('TED 演讲页获取失败（HTTP ${resp.statusCode}）');
+      }
+      html = utf8.decode(resp.bodyBytes, allowMalformed: true);
+    } finally {
+      client.close();
+    }
+
+    final info = parseTedPageInfo(html);
+    if (info == null) throw Exception('TED 页面里没有解析出视频地址；可改用手机浏览器下载后从资料库导入本地视频。');
+
+    final r = await _downloadHls(
+      info.hlsUrl,
+      title: info.title,
+      referer: url,
+      pickAudio: true,
+      onStage: (stage, prog, msg) => onStage?.call(stage, prog * 0.9, msg),
+    );
+
+    // 官方 transcript 是短 cue：只按报告 D-2 验收条数，不合并成完整句（那是另一条链）。
+    String? subPath;
+    if (wantSubtitle && info.transcript != null) {
+      final srt = tedTranscriptToSrt(
+        info.transcript!,
+        fallbackEndMs: info.durationSec == null ? null : info.durationSec! * 1000,
+      );
+      if (srt.isNotEmpty) {
+        final dir = await _mediaDir();
+        final f = File(p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}_${_safeName(info.title)}.srt'));
+        await f.writeAsString(srt, flush: true);
+        subPath = f.path;
+      }
+    }
+
+    onStage?.call(DownloadStage.done, 1, subPath == null ? '下载完成（无官方字幕）' : '下载完成（含官方字幕）');
+    return DownloadResult(
+      title: r.title,
+      mediaPath: r.mediaPath,
+      subtitlePath: subPath,
+      subtitleLang: subPath == null ? null : 'en',
+      bytes: r.bytes,
+    );
+  }
+
   // ---------------- HLS (.m3u8) ----------------
 
   static Future<DownloadResult> _downloadHls(
     String url, {
     String? title,
     String? referer,
+    bool pickAudio = false,
     void Function(DownloadStage stage, double progress, String message)? onStage,
   }) async {
     final headers = <String, String>{
@@ -549,25 +617,19 @@ class DownloadService {
       onStage?.call(DownloadStage.resolve, 0.05, '解析 HLS 播放列表…');
       var playlistUrl = url;
       var text = await getText(playlistUrl);
-      // 主列表 → 选码率最高的一组
+      // 主列表 → 选码率最高的一组；TED 另取同组 AUDIO 音轨（独立播放列表）
+      String? audioPlaylistUrl;
       if (text.contains('#EXT-X-STREAM-INF')) {
-        final lines = text.split(RegExp(r'\r?\n'));
-        String? best;
-        var bestBw = -1;
-        for (var i = 0; i < lines.length; i++) {
-          if (!lines[i].startsWith('#EXT-X-STREAM-INF')) continue;
-          final bw = int.tryParse(RegExp(r'BANDWIDTH=(\d+)').firstMatch(lines[i])?.group(1) ?? '') ?? 0;
-          var j = i + 1;
-          while (j < lines.length && (lines[j].trim().isEmpty || lines[j].startsWith('#'))) {
-            j++;
+        final variant = selectHlsVideoVariant(text);
+        if (variant == null) throw Exception('HLS 主播放列表为空');
+        if (pickAudio) {
+          final audioRel = selectHlsAudioUri(text, variant.audioGroup);
+          if (audioRel == null) {
+            throw Exception('HLS 主列表未找到音轨（AUDIO 组 ${variant.audioGroup ?? '无'}），无法产出有声素材');
           }
-          if (j < lines.length && bw > bestBw) {
-            bestBw = bw;
-            best = lines[j].trim();
-          }
+          audioPlaylistUrl = Uri.parse(playlistUrl).resolve(audioRel).toString();
         }
-        if (best == null) throw Exception('HLS 主播放列表为空');
-        playlistUrl = Uri.parse(playlistUrl).resolve(best).toString();
+        playlistUrl = Uri.parse(playlistUrl).resolve(variant.uri).toString();
         text = await getText(playlistUrl);
       }
       if (RegExp(r'#EXT-X-KEY[^\n]*METHOD=(AES-128|SAMPLE-AES)', caseSensitive: false).hasMatch(text)) {
@@ -576,41 +638,88 @@ class DownloadService {
       if (text.contains('#EXT-X-MAP')) {
         throw Exception('该视频是 fMP4 分片的 HLS 流，暂不支持合并下载；请换用 mp4 直链。');
       }
-      final base = Uri.parse(playlistUrl);
-      final segs = <String>[];
-      for (final raw in text.split(RegExp(r'\r?\n'))) {
-        final l = raw.trim();
-        if (l.isEmpty || l.startsWith('#')) continue;
-        segs.add(base.resolve(l).toString());
+      Future<List<String>> segsOf(String txt, String listUrl) async {
+        final base = Uri.parse(listUrl);
+        final out = <String>[];
+        for (final raw in txt.split(RegExp(r'\r?\n'))) {
+          final l = raw.trim();
+          if (l.isEmpty || l.startsWith('#')) continue;
+          out.add(base.resolve(l).toString());
+        }
+        return out;
       }
-      if (segs.isEmpty) throw Exception('HLS 播放列表里没有分片');
+
+      Future<int> fetchSegs(List<String> segs, File dest, double from, double to, String label) async {
+        if (segs.isEmpty) throw Exception('$label 播放列表里没有分片');
+        final sink = dest.openWrite();
+        var got = 0;
+        try {
+          for (var i = 0; i < segs.length; i++) {
+            final req = http.Request('GET', Uri.parse(segs[i]))..headers.addAll(headers);
+            final resp = await client.send(req).timeout(const Duration(seconds: 30));
+            if (resp.statusCode != 200) {
+              await resp.stream.drain<void>();
+              throw Exception('$label 分片下载失败（HTTP ${resp.statusCode}）');
+            }
+            await for (final c in resp.stream.timeout(const Duration(seconds: 30))) {
+              sink.add(c);
+              got += c.length;
+            }
+            final prog = (from + (to - from) * (i + 1) / segs.length).clamp(0.0, 0.99);
+            onStage?.call(DownloadStage.downloading, prog, '$label ${i + 1}/${segs.length}（${(got / 1048576).toStringAsFixed(1)} MB）');
+          }
+        } finally {
+          await sink.close();
+        }
+        return got;
+      }
 
       final dir = await _mediaDir();
       final name = _safeName(title ?? 'hls_video');
-      final dest = File(p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}_$name.ts'));
-      final sink = dest.openWrite();
-      var got = 0;
-      try {
-        for (var i = 0; i < segs.length; i++) {
-          final req = http.Request('GET', Uri.parse(segs[i]))..headers.addAll(headers);
-          final resp = await client.send(req).timeout(const Duration(seconds: 30));
-          if (resp.statusCode != 200) {
-            await resp.stream.drain<void>();
-            throw Exception('分片下载失败（HTTP ${resp.statusCode}）');
-          }
-          await for (final c in resp.stream.timeout(const Duration(seconds: 30))) {
-            sink.add(c);
-            got += c.length;
-          }
-          final prog = ((i + 1) / segs.length * 0.95).clamp(0.0, 0.95);
-          onStage?.call(DownloadStage.downloading, prog, '下载分片 ${i + 1}/${segs.length}（${(got / 1048576).toStringAsFixed(1)} MB）');
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final videoSegs = await segsOf(text, playlistUrl);
+      final videoFile = File(p.join(dir.path, '${stamp}_${name}_v.ts'));
+      final videoBytes = await fetchSegs(videoSegs, videoFile, 0, audioPlaylistUrl == null ? 0.95 : 0.55, '下载视频分片');
+      if (videoBytes == 0) throw Exception('下载内容为空');
+
+      var mediaPath = videoFile.path;
+      var total = videoBytes;
+      if (audioPlaylistUrl != null) {
+        final audioText = await getText(audioPlaylistUrl);
+        if (RegExp(r'#EXT-X-KEY[^\n]*METHOD=(AES-128|SAMPLE-AES)', caseSensitive: false).hasMatch(audioText)) {
+          throw Exception('音轨是加密的 HLS 流，暂不支持合并');
         }
-      } finally {
-        await sink.close();
+        if (audioText.contains('#EXT-X-MAP')) {
+          throw Exception('音轨是 fMP4 分片的 HLS 流，暂不支持合并');
+        }
+        final audioSegs = await segsOf(audioText, audioPlaylistUrl);
+        final audioFile = File(p.join(dir.path, '${stamp}_${name}_a.ts'));
+        final audioBytes = await fetchSegs(audioSegs, audioFile, 0.55, 0.9, '下载音轨分片');
+        if (audioBytes == 0) throw Exception('音轨下载为空');
+        total += audioBytes;
+
+        onStage?.call(DownloadStage.resolve, 0.92, '合并视频与音轨…');
+        final merged = File(p.join(dir.path, '${stamp}_$name.mp4'));
+        // 两路都先落到本地 .ts，ffmpeg 只吃本地文件——复用工程已验证的 FFmpegKit 调用形态，
+        // 不依赖 min 版是否编译进 hls demuxer / https 协议（release 符号被 strip 无法坐实）。
+        final cmd = '-y -i "${videoFile.path}" -i "${audioFile.path}" '
+            '-map 0:v -map 1:a -c copy -bsf:a aac_adtstoasc "${merged.path}"';
+        final session = await FFmpegKit.execute(cmd);
+        final rc = await session.getReturnCode();
+        if (!ReturnCode.isSuccess(rc)) {
+          final log = await session.getLogsAsString();
+          throw Exception('音视频合并失败：${log.isEmpty ? '未知错误' : log.substring(log.length > 300 ? log.length - 300 : 0)}');
+        }
+        mediaPath = merged.path;
+        try { videoFile.deleteSync(); } catch (_) {}
+        try { audioFile.deleteSync(); } catch (_) {}
       }
-      if (got == 0) throw Exception('下载内容为空');
       onStage?.call(DownloadStage.done, 1, '下载完成');
-      return DownloadResult(title: title?.trim().isNotEmpty == true ? title!.trim() : 'hls_video', mediaPath: dest.path, bytes: got);
+      return DownloadResult(
+        title: title?.trim().isNotEmpty == true ? title!.trim() : 'hls_video',
+        mediaPath: mediaPath,
+        bytes: total,
+      );
     } finally {
       client.close();
     }

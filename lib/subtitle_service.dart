@@ -65,7 +65,12 @@ class SubtitleService {
     void Function(String)? onProgress,
   }) async {
     final dir = await getApplicationSupportDirectory();
-    final path = p.join(dir.path, modelFileName(modelName));
+    // 量化档放独立子目录，落盘成 ggml-base.bin（库按此名加载）；
+    // 标准档仍在根目录，与历史路径兼容。两者互不覆盖。
+    final suffix = modelDirSuffix(modelName);
+    final modelDir = suffix.isEmpty ? dir : Directory(p.join(dir.path, 'asr', 'models', suffix));
+    if (!modelDir.existsSync()) await modelDir.create(recursive: true);
+    final path = p.join(modelDir.path, modelFileName(modelName));
     final expected = expectedModelBytes(modelName);
     final f = File(path);
     final state = modelFileState(
@@ -75,7 +80,7 @@ class SubtitleService {
     );
     if (state == ModelFileState.complete) {
       onProgress?.call('模型已就绪（${_mb(expected)}），跳过下载');
-      return dir.path;
+      return modelDir.path;
     }
     if (state == ModelFileState.corrupt) {
       onProgress?.call('检测到不完整的模型文件，清理后重新下载…');
@@ -122,7 +127,7 @@ class SubtitleService {
       }
       partFile.renameSync(path);
       onProgress?.call('模型下载完成，开始识别…');
-      return dir.path;
+      return modelDir.path;
     } catch (_) {
       if (partFile.existsSync()) {
         try {
@@ -137,18 +142,34 @@ class SubtitleService {
 
   static String _mb(int bytes) => (bytes / 1024 / 1024).toStringAsFixed(1);
 
+  /// 库枚举名 → WhisperModel。只接受库支持的 6 档，未知回退 base。
+  static WhisperModel _whisperEnum(String libName) => switch (libName) {
+        'tiny' => WhisperModel.tiny,
+        'base' => WhisperModel.base,
+        'small' => WhisperModel.small,
+        'medium' => WhisperModel.medium,
+        'large-v1' => WhisperModel.largeV1,
+        'large-v2' => WhisperModel.largeV2,
+        _ => WhisperModel.base,
+      };
+
   /// 识别一段 wav，返回带时间轴的字幕段落。
   /// [model] 选择模型；[onProgress] 用于下载/识别阶段提示。
   static Future<List<SubtitleCue>> transcribe(
     String wavPath, {
     WhisperModel model = WhisperModel.tiny,
+    String? modelName,
     Duration? clampTo,
     void Function(String)? onProgress,
   }) async {
     onProgress?.call('准备识别引擎…');
-    final modelDir = await ensureModel(model.modelName, onProgress: onProgress);
+    // [modelName] 是逻辑名（可含 base-q8），默认取枚举名；量化档靠它选独立目录。
+    final logicalName = modelName ?? model.modelName;
+    final modelDir = await ensureModel(logicalName, onProgress: onProgress);
+    // 库枚举始终用标准名（base-q8 → base）；文件在独立目录，库按 ggml-base.bin 加载。
+    final libEnum = _whisperEnum(libModelName(logicalName));
     // 显式传 modelDir：包内 _initModel 看到文件存在就直接复用，绝不会再自己下载。
-    final whisper = Whisper(model: model, modelDir: modelDir);
+    final whisper = Whisper(model: libEnum, modelDir: modelDir);
     onProgress?.call('本地识别中（${model.modelName} 模型，不联网）…');
     final resp = await whisper.transcribe(
       transcribeRequest: TranscribeRequest(
@@ -232,6 +253,7 @@ class SubtitleService {
     String baseName,
     AsrChunk chunk, {
     required WhisperModel model,
+    String? modelName,
     required Directory ckDir,
     void Function(String)? onProgress,
   }) async {
@@ -242,6 +264,7 @@ class SubtitleService {
       final raw = await transcribe(
         out,
         model: model,
+        modelName: modelName,
         clampTo: chunk.windowLength,
         onProgress: onProgress,
       );
@@ -264,10 +287,12 @@ class SubtitleService {
     String mediaPath, {
     String? title,
     WhisperModel model = WhisperModel.tiny,
+    String? modelName,
     Duration? clampTo,
     void Function(String)? onProgress,
     bool cleanupAudio = true,
   }) async {
+    final logicalName = modelName ?? model.modelName;
     final name = title ?? p.basename(mediaPath);
     final wav = await audioTempPath(name);
     onProgress?.call('抽取音轨…');
@@ -276,7 +301,7 @@ class SubtitleService {
       final total = await probeDuration(wav);
       final chunks = total == null ? const <AsrChunk>[] : planAsrChunks(total);
       if (chunks.length <= 1) {
-        final cues = await transcribe(wav, model: model, clampTo: clampTo, onProgress: onProgress);
+        final cues = await transcribe(wav, model: model, modelName: logicalName, clampTo: clampTo, onProgress: onProgress);
         if (cues.isEmpty) throw Exception('未识别出字幕（音频可能无人声或声音太小）');
         return (srt: cuesToSrt(cues), cues: cues);
       }
@@ -284,19 +309,20 @@ class SubtitleService {
       // 长视频：逐段识别 + 断点续跑 + 失败重试一次。
       onProgress?.call('长视频分 ${chunks.length} 段识别，可中断续跑…');
       final base = p.basenameWithoutExtension(wav);
-      final ckDir = await checkpointDir(name, model.modelName);
+      // 断点按逻辑名隔离：base-q8 与 base 的识别结果可能不同，不能共用断点。
+      final ckDir = await checkpointDir(name, logicalName);
       final completed = await _loadCompleted(ckDir, chunks.length);
       final todo = pendingChunks(chunks.length, completed);
       for (final index in todo) {
         final chunk = chunks[index];
         onProgress?.call('识别第 ${index + 1}/${chunks.length} 段（已完成 ${completed.length} 段）…');
         try {
-          await _transcribeChunk(wav, base, chunk, model: model, ckDir: ckDir, onProgress: onProgress);
+          await _transcribeChunk(wav, base, chunk, model: model, modelName: logicalName, ckDir: ckDir, onProgress: onProgress);
         } catch (e) {
           final kind = classifyAsrFailure('$e', hasCues: false);
           if (!canRetry(kind)) rethrow;
           onProgress?.call('第 ${index + 1} 段网络抖动，重试一次…');
-          await _transcribeChunk(wav, base, chunk, model: model, ckDir: ckDir, onProgress: onProgress);
+          await _transcribeChunk(wav, base, chunk, model: model, modelName: logicalName, ckDir: ckDir, onProgress: onProgress);
         }
       }
 

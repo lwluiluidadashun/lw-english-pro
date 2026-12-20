@@ -28,12 +28,45 @@ void main() {
       expect(expectedModelBytes('large-v2'), 3094623691);
     });
 
-    test('档位清单含 6 档且都有展示文案', () {
+    test('档位清单含 7 档（含 base-q8 量化）且都有展示文案', () {
       final names = allWhisperModels();
-      expect(names.length, 6);
+      expect(names.length, 7);
+      expect(names, contains('base-q8'));
       for (final n in names) {
         expect(whisperModelLabel(n).isNotEmpty, true);
       }
+    });
+  });
+
+  group('q8 量化档位：下载名 / 落盘名 / 库枚举名三者分离', () {
+    test('q8 落盘成标准文件名，库按 ggml-base.bin 就能找到', () {
+      expect(modelFileName('base-q8'), 'ggml-base.bin');
+      expect(modelFileName('base'), 'ggml-base.bin');
+    });
+
+    test('q8 远端下载名带 -q8_0 后缀（镜像源实测 200）', () {
+      expect(remoteModelFileName('base-q8'), 'ggml-base-q8_0.bin');
+      expect(remoteModelFileName('base'), 'ggml-base.bin');
+      expect(modelDownloadUrl('https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main', 'base-q8'),
+          'https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/ggml-base-q8_0.bin');
+    });
+
+    test('q8 仍走 base 库枚举，仅靠目录隔离', () {
+      expect(libModelName('base-q8'), 'base');
+      expect(isQuantizedModel('base-q8'), isTrue);
+      expect(isQuantizedModel('base'), isFalse);
+      expect(modelDirSuffix('base-q8'), 'base-q8');
+      expect(modelDirSuffix('base'), isEmpty);
+    });
+
+    test('q8 期望字节数（镜像源 HEAD 实测）', () {
+      expect(expectedModelBytes('base-q8'), 81768585);
+    });
+
+    test('q8 展示文案标注量化与体积', () {
+      final label = whisperModelLabel('base-q8');
+      expect(label, contains('q8'));
+      expect(label, contains('78'));
     });
   });
 

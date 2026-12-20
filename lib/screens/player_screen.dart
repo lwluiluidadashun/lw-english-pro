@@ -657,7 +657,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openWholeAnalysis() async {
     if (_subs.isEmpty || widget.item.id == null) return;
     final lines = _subs.map((s) => s.text).toList();
+    // A 版给在线 API（只返回 JSON）；B 版给豆包复制（生成可下载 .json 文件 + 自检）。
     final prompt = buildWholePrompt(lines, level: AppSettings.analysisLevel);
+    final doubaoPrompt =
+        buildWholePrompt(lines, level: AppSettings.analysisLevel, forDoubao: true);
 
     // 先把全篇提示词拆成 system / user，便于在线发送。
     final systemPart = prompt.substring(0, prompt.indexOf('句子如下：'));
@@ -665,6 +668,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final picked = await showWholeAnalysisSheet(
       context,
       prompt: prompt,
+      doubaoPrompt: doubaoPrompt,
       lineCount: lines.length,
     );
     if (picked == null || !mounted) return;
@@ -733,6 +737,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 timeoutSeconds: wholeTimeoutSeconds(lines.length),
               )
             : picked.rawText;
+        // 导入前校验（契约：条数=N、index 连续不重复、五字段齐、phrases 键合法）。
+        // 不通过就整批拒收并指出缺哪条，绝不静默丢行或让后者覆盖前者。
+        final check = validateWholeImport(raw, lineCount: lines.length);
+        if (!check.ok) {
+          throw Exception('导入校验未通过，未写入任何句子：${check.message}');
+        }
         map = parseWholeAnalysis(raw, lineCount: lines.length);
       }
       if (map.isEmpty) {
@@ -940,15 +950,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
       body: _error != null
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
-          : Column(
+          : LayoutBuilder(
+              builder: (context, constraints) => Column(
               children: [
                 if (isVideo)
+                  // 竖屏视频（ar<1）按屏宽撑满会高过整屏、把字幕/解析挤出屏幕；
+                  // 这里按可用高度钳制视频舞台，给字幕列表和控制区留出可操作空间。
                   Container(
                     color: Colors.black,
                     width: double.infinity,
+                    alignment: Alignment.center,
+                    height: _video != null && _video!.value.isInitialized
+                        ? videoStageMaxHeight(
+                            aspectRatio: _video!.value.aspectRatio == 0 ? 16 / 9 : _video!.value.aspectRatio,
+                            screenWidth: constraints.maxWidth,
+                            availableHeight: constraints.maxHeight,
+                          )
+                        : 200,
                     child: _video != null && _video!.value.isInitialized
                         ? _buildVideoStage()
-                        : const SizedBox(height: 200, child: Center(child: CircularProgressIndicator(color: Colors.white))),
+                        : const Center(child: CircularProgressIndicator(color: Colors.white)),
                   ),
                 // 字幕区
                 Expanded(
@@ -1167,6 +1188,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               ],
             ),
+          ),
     );
   }
 
@@ -2090,12 +2112,14 @@ class _ExplainSheetState extends State<_ExplainSheet> with SingleTickerProviderS
   }
 
   /// 页面展示的模板与复制出去的提示词同源，避免两处口径不一致。
+  /// 语法要点清单复用 AiService.grammarChecklist，与在线解析同一套口径。
   String _importPromptText() => withAnalysisLevel(
         '请用英语老师身份讲解这句英文（来自视频字幕），用中文输出，格式如下：\n'
             '翻译：整句中文翻译\n'
             '意群：\n1. 英文片段 | 中文\n2. 英文片段 | 中文\n'
             '重点词组：\n- 词组 — 中文释义\n'
             '语法要点：\n- 一条一句\n'
+            '${AiService.grammarChecklist}\n'
             '原句：${widget.sentence}',
         AppSettings.analysisLevel,
       );

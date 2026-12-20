@@ -146,7 +146,7 @@ class _LinkImportSheetState extends State<LinkImportSheet> {
             CheckboxListTile(
               value: _wantSub,
               onChanged: _busy ? null : (v) => setState(() => _wantSub = v ?? true),
-              title: const Text('一并下载字幕（YouTube 字幕 / B站 CC 字幕）', style: TextStyle(fontSize: 13)),
+              title: const Text('一并下载字幕（YouTube / B站 CC / TED 官方字幕）', style: TextStyle(fontSize: 13)),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               dense: true,

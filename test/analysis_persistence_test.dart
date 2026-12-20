@@ -175,6 +175,39 @@ void main() {
       expect(p, contains('JSON'));
       expect(p, contains('不要 markdown 代码块'));
     });
+
+    test('语法清单覆盖长难句/动名词/不定式/从句/虚拟/特殊句式且不硬凑', () {
+      final c = AiService.grammarChecklist;
+      for (final k in ['长难句', '主干', '动名词', '不定式', '现在分词', '过去分词',
+          '从句', '时态', '语态', '虚拟', '情态', '倒装', '强调', '省略', '比较']) {
+        expect(c, contains(k), reason: '清单缺 $k');
+      }
+      expect(c, contains('不要硬凑'));
+      // 清单写进基础提示词，两处同源
+      expect(AiService.explainSystemPrompt, contains(c));
+    });
+
+    test('深度口径：五种基本句型每条必写含简单句，另列词根词缀与格林法则护栏', () {
+      final c = AiService.grammarChecklist;
+      // 五种基本句型全在，且明确「简单句也要写」——取消旧的「简单句可不写主干」宽松口径
+      for (final k in ['主谓', '主谓宾', '主系表', '主谓双宾', '主谓宾补']) {
+        expect(c, contains(k), reason: '清单缺基本句型 $k');
+      }
+      expect(c, contains('简单句也要'), reason: '未要求简单句也写主干');
+      // 词根词缀 + 格林法则两项深度拓展
+      expect(c, contains('词根'), reason: '缺词根');
+      expect(c, contains('词缀'), reason: '缺词缀');
+      expect(c, contains('格林法则'), reason: '缺格林法则');
+      // 护栏：不许生造词源，且保留「有把握才写、不硬凑」的深度层语义
+      expect(c, contains('生造'), reason: '缺禁生造护栏');
+      expect(c, contains('有把握'), reason: '缺有把握才写护栏');
+    });
+
+    test('豆包复制模板与在线解析共用同一份语法清单常量', () {
+      final s = src('lib/screens/player_screen.dart');
+      expect(s, contains('AiService.grammarChecklist'));
+      expect(s, contains(r'${AiService.grammarChecklist}'));
+    });
   });
 
   group('源码护栏：译文持久化真的接上各入口', () {

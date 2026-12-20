@@ -240,7 +240,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   /// 档位名 → WhisperModel 枚举（large 两版分别映射）。
-  WhisperModel _whisperModelFromName(String name) => switch (name) {
+  WhisperModel _whisperModelFromName(String name) => switch (libModelName(name)) {
         'tiny' => WhisperModel.tiny,
         'base' => WhisperModel.base,
         'small' => WhisperModel.small,
@@ -254,7 +254,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (_busy) return;
     if (m.id == null) return;
 
-    // 选模型：6 档从快到准；体积越大越准但手机端越慢，默认 base。
+    // 选模型：7 档从快到准，含 base-q8 量化加速档；体积越大越准但手机端越慢，默认 base。
     final modelName = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
@@ -322,6 +322,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         m.mediaPath,
         title: m.title,
         model: model,
+        modelName: modelName,
         onProgress: (t) => progress.value = t,
       );
       final srtPath = await SubtitleService.srtPathFor(m.id!);
