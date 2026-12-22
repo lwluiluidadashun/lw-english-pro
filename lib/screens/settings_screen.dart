@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -10,7 +11,11 @@ import '../analysis_level.dart';
 import '../db.dart';
 import '../dict.dart';
 import '../export.dart';
+import '../model_download.dart';
+import '../semantic_graph.dart';
+import '../semantic_graph_derived.dart';
 import '../settings.dart';
+import '../widgets/semantic_graph_preview.dart';
 import 'dict_screen.dart';
 import 'dict_sources_screen.dart';
 
@@ -29,6 +34,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late String _level;
   bool _showKey = false;
   bool _busy = false;
+  // 已下载模型：逻辑名 → (绝对路径, 实际字节)。仅展示真正存在的，不虚构 0 字节条目。
+  final Map<String, ({String path, int bytes})> _downloadedModels = {};
+
+  /// v2.29.0：局部语义图收录的词（读 index.json，单一事实源，不在源码里抄一份）。
+  /// 空列表＝还没读到或读取失败；chip 区如实提示，不静默。
+  List<String> _graphWords = const <String>[];
+
+  /// v2.30.0：收录词搜索框。
+  /// 只搜「有图的词」（索引内的），不搜全量词库——搜到没图的词点进去只会显示
+  /// 「本词暂无内容包」，那又是一次「功能不存在」。
+  final TextEditingController _graphSearchController = TextEditingController();
+  String _graphQuery = '';
 
   @override
   void initState() {
@@ -38,6 +55,146 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _model = TextEditingController(text: AppSettings.aiModel);
     _rate = AppSettings.ttsRate;
     _level = AppSettings.analysisLevel;
+    _loadDownloadedModels();
+    _loadGraphWords();
+  }
+
+  /// 读语义图索引里的收录词清单（只读离线；失败不抛、不白屏、不阻断设置页）。
+  Future<void> _loadGraphWords() async {
+    try {
+      final raw = await rootBundle.loadString(kSemanticGraphIndexAsset);
+      final parsed = parseSemanticGraphIndex(raw);
+      if (!parsed.ok) return;
+      final words = parsed.index!.words;
+      if (!mounted) return;
+      setState(() => _graphWords = words);
+    } catch (_) {
+      // 索引读不到：保留空列表，由 chip 区如实提示。
+    }
+  }
+
+  /// v2.29.0：收录词的直达 chip。点哪个词，直接打开那个词的图。
+  /// v2.30.0：词扩到 12 个后再全铺开会把设置页撑得很长 ⇒
+  ///   ① 加搜索框（就地筛选）；
+  ///   ② 芯片最多列 kGraphWordChipLimit 个，超出的给「搜索全部」入口，不静默丢掉。
+  /// v2.31.0：搜索范围放开到**全量离线词库**（58,261 词）——
+  /// 搜到的词分两类：精图词（12 个人工核验过的）与普通词（词典推导），
+  /// 界面上用「·」角标区分，点谁看谁的图。
+  Widget _buildGraphWordChips(ColorScheme cs) {
+    if (_graphWords.isEmpty) {
+      return Text('正在读取收录词清单…（若一直为空，说明本地内容包未安装或已损坏）',
+          style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5));
+    }
+    final q = _graphQuery.trim();
+    // 搜索结果：精图词优先，其余来自全量词库（v2.31.0）。
+    final curatedSet = _graphWords.toSet();
+    final dictWords = q.isEmpty ? const <String>[] : DictService.searchWords(q, limit: 200);
+    final hits = searchGraphWords(
+      query: q,
+      graphWords: _graphWords,
+      dictWords: dictWords,
+      curated: curatedSet,
+      limit: 60,
+    );
+    final shown = hits.take(kGraphWordChipLimit).toList(growable: false);
+    final rest = hits.length - shown.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _graphSearchController,
+          onChanged: (String v) => setState(() => _graphQuery = v),
+          style: const TextStyle(fontSize: 14),
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 18),
+            hintText: '搜词典里的词（共 ${DictService.searchableWordCount} 个）',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (shown.isEmpty)
+          Text(
+            q.isEmpty
+                ? '正在读取收录词清单…'
+                : '词典里没有匹配「$q」的词。换个拼法试试（可只输入前几个字母）。',
+            style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: shown.map((GraphWordHit h) {
+              return ActionChip(
+                // 精图词不加角标；推导词加「·」表示「词典推导，非人工核验」。
+                label: Text(h.isCurated ? h.word : '${h.word} ·'),
+                onPressed: () => showSemanticGraphPreview(context, initialWord: h.word),
+                backgroundColor: cs.surfaceContainerLow,
+                labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: cs.onSurfaceVariant),
+                side: BorderSide(color: cs.outlineVariant),
+              );
+            }).toList(),
+          ),
+        if (rest > 0) ...[
+          const SizedBox(height: 8),
+          Text('还有 $rest 个词没显示，继续输入可缩小范围。',
+              style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5)),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: () => showSemanticGraphPreview(context),
+            icon: const Icon(Icons.search, size: 16),
+            label: const Text('打开语义图浏览器'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 扫描 supportDir 下各档位模型文件（纯路径来自 modelRelativePath），只列存在的。
+  Future<void> _loadDownloadedModels() async {
+    _downloadedModels.clear();
+    try {
+      final dir = await getApplicationSupportDirectory();
+      for (final name in kCleanableModelNames) {
+        final f = File(p.join(dir.path, modelRelativePath(name)));
+        if (f.existsSync()) {
+          final len = f.lengthSync();
+          if (len > 0) _downloadedModels[name] = (path: f.path, bytes: len);
+        }
+      }
+    } catch (_) {
+      // 扫描失败不阻断设置页；列表留空，用户仍可用其他功能。
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// 删除单个模型：二次确认 → 删 → 重扫。失败给明确提示，不静默。
+  Future<void> _deleteModel(String name) async {
+    final info = _downloadedModels[name];
+    if (info == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('删除模型'),
+        content: Text('确定删除 $name（${formatModelSize(info.bytes)}）？\n'
+            '只删模型文件，视频/字幕/词库不受影响。下次用该档位会重新下载。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final f = File(info.path);
+      if (f.existsSync()) f.deleteSync();
+      messenger.showSnackBar(SnackBar(content: Text('已删除 $name，释放 ${formatModelSize(info.bytes)}')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('删除失败：$e')));
+    }
+    await _loadDownloadedModels();
   }
 
   @override
@@ -45,6 +202,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _base.dispose();
     _key.dispose();
     _model.dispose();
+    _graphSearchController.dispose();
     super.dispose();
   }
 
@@ -341,6 +499,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           const SizedBox(height: 20),
+          _header('语音识别模型（占手机空间）', cs),
+          const SizedBox(height: 6),
+          Card(
+            margin: EdgeInsets.zero,
+            child: _downloadedModels.isEmpty
+                ? ListTile(
+                    leading: Icon(Icons.storage_outlined, color: cs.primary),
+                    title: const Text('未下载识别模型'),
+                    subtitle: const Text('生成字幕时按所选档位下载，用不到就不占空间'),
+                  )
+                : Column(
+                    children: [
+                      for (final entry in _downloadedModels.entries)
+                        ListTile(
+                          dense: true,
+                          leading: Icon(Icons.memory_outlined, color: cs.primary),
+                          title: Text(whisperModelLabel(entry.key)),
+                          subtitle: Text('已下载 ${formatModelSize(entry.value.bytes)}'),
+                          trailing: TextButton(
+                            onPressed: () => _deleteModel(entry.key),
+                            child: const Text('删除模型'),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 6),
+          Text('只删模型文件，不影響已生成的字幕。删后下次用该档位会重新下载。',
+              style: TextStyle(fontSize: 12, color: cs.outline)),
+
+          const SizedBox(height: 20),
           _header('离线词库', cs),
           const SizedBox(height: 6),
           Card(
@@ -358,6 +547,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
+
+          const SizedBox(height: 20),
+          _header('局部语义图（离线内容包）', cs),
+          const SizedBox(height: 6),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(Icons.hub_outlined, color: cs.primary),
+              title: const Text('打开局部语义图'),
+              subtitle: const Text('收录 effect / movement / education / life / focus / study 六个词\n'
+                  '近义 / 相关 / 对照 / 词族 / 易混 / 搭配关系图，只读离线，不需要导入任何视频或字幕'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showSemanticGraphPreview(context),
+            ),
+          ),
+          const SizedBox(height: 10),
+          // v2.29.0：按词直达。大哥原话「那些词可以查看图片在哪里点击查看」——
+          // 以前只有一个总入口，"哪个词在哪里点"没有落点；这里把收录的词逐个列出来，
+          // 点哪个词就直接打开那个词的图。词清单读 index.json（单一事实源），不在源码里抄一份。
+          Text('按词直达（点哪个词，看哪个词的关系图）',
+              style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5)),
+          const SizedBox(height: 8),
+          _buildGraphWordChips(cs),
+          const SizedBox(height: 6),
+          Text('上方搜索框可搜词典里的全部词：带「·」的是词典推导图（词族／搭配，'
+              '离线词典原文推导、未人工核验），不带的是已人工核验的精图。'
+              '在字幕里点中任何一个词，词条弹窗下方也会出现同一张图。',
+              style: TextStyle(fontSize: 12, color: cs.outline, height: 1.5)),
 
           const SizedBox(height: 20),
           _header('在线词典源（浏览器）', cs),
@@ -380,9 +597,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _header('关于', cs),
           const SizedBox(height: 6),
           Text(
-            '李武英语进阶 v2.24.0\n'
+            '李武英语进阶 v2.35.0\n'
             '离线优先 · 在线增强（BYOK）\n'
-            '离线词典：ECDICT 富词库，约 ${DictService.ready ? DictService.baseWordCount : 58261} 主词条 + 887 常用短语\n'
+            '离线词典：ECDICT 富词库（约 ${DictService.ready ? DictService.baseWordCount : 58261} 主词条 + 887 常用短语，MIT 许可）\n'
+            '形近易混：1,293 组 / 3,505 词（ECDICT 形近词表，MIT 许可；只收组内至少两词在词库的组）\n'
             '在线能力：链接下载视频 / AI 句解（在线+离线导入）/ 在线例句（有道+维基双源接力，带中文翻译）/ 扩展词包下载 / 在线词典源',
             style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, height: 1.7),
           ),

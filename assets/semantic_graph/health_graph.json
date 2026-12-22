@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.30.0 新增：素材高频词。关系与辨析已联网核对（剑桥/有道/海词），review_status=approved。",
+  "word": {
+    "word": "health",
+    "phonetic_uk": "/helθ/",
+    "phonetic_us": "/helθ/",
+    "pos": [
+      "n."
+    ],
+    "brief_meaning": "n. 健康；健康状况；卫生；健在",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "只取名词义。不与形容词 healthy、动词 heal 在同一词条里混讲——三者词性分工见辨析。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "health--wellbeing",
+      "target": "wellbeing",
+      "type": "synonym",
+      "weight": 76,
+      "target_gloss": "n. 幸福；康乐；身心健康",
+      "sense_scope": "health 与 wellbeing 在「身心状况良好」义上近义；有道指出 health 的外延还包含生活方式与社会层面。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但语域不同：wellbeing 更偏「幸福感、福祉」的抽象说法，health 更偏身体状况这一具体层面。"
+    },
+    {
+      "rel_id": "health--fitness",
+      "target": "fitness",
+      "type": "related",
+      "weight": 74,
+      "target_gloss": "n. 健康；体能；健美",
+      "sense_scope": "health（健康）与 fitness（体能适能）相关：fitness 偏身体机能是否达标。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：fitness 强调体能与身体素质，health 强调整体健康状况；健身语境里 fitness room 指健身房。"
+    },
+    {
+      "rel_id": "health--condition",
+      "target": "condition",
+      "type": "related",
+      "weight": 72,
+      "target_gloss": "n. 状况；健康状况；病症",
+      "sense_scope": "health condition 是固定说法，指某人的健康状况或某种病症。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：a health condition（某种疾病）指具体病症，condition 单独用可指任何状况（车况、路况）。"
+    },
+    {
+      "rel_id": "health--hygiene",
+      "target": "hygiene",
+      "type": "related",
+      "weight": 70,
+      "target_gloss": "n. 卫生；卫生学",
+      "sense_scope": "health 与 hygiene 相关：有道指出 health 的外延涵盖社会层面的卫生状况；public health 亦含卫生管理义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：personal hygiene 指个人卫生习惯，health 指健康状态本身，两者一为做法、一为结果。"
+    },
+    {
+      "rel_id": "health--illness",
+      "target": "illness",
+      "type": "contrast",
+      "weight": 68,
+      "target_gloss": "n. 疾病；不健康",
+      "sense_scope": "health（健康）与 illness（疾病）在同一维度上互为两端。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照轴是「是否健康」：注意 health 可指状态好坏（in poor health），illness 专指疾病本身。"
+    },
+    {
+      "rel_id": "health--healthy",
+      "target": "healthy",
+      "type": "word_family",
+      "weight": 78,
+      "target_gloss": "a. 健康的；有益健康的",
+      "sense_scope": "health 派生形容词 healthy；有道与海词均明确：不能用 health 代替 healthy 作表语。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：health（名词「健康」）→ healthy（形容词「健康的」）。√ in good health  × in good healthy。"
+    },
+    {
+      "rel_id": "health--heal",
+      "target": "heal",
+      "type": "confusable",
+      "weight": 84,
+      "target_gloss": "v. 治愈；痊愈；康复",
+      "sense_scope": "heal 是动词「治愈」，health 是名词「健康」；三者词性分工不同，是中国学生高频错点。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：heal a wound（治愈伤口）、heal from an illness（病后康复）；health 是名词，不能说 heal one’s health。"
+    },
+    {
+      "rel_id": "health--health care",
+      "target": "health care",
+      "type": "collocation",
+      "weight": 90,
+      "target_gloss": "医疗保健；医疗服务",
+      "sense_scope": "固定搭配 health care（美式两词连写，英式常写 healthcare），指医疗保健这一整套体系。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：health care system（医疗体系）、health care worker（医护工作者）；也可用 healthcare 作一个词。"
+    },
+    {
+      "rel_id": "health--public health",
+      "target": "public health",
+      "type": "collocation",
+      "weight": 86,
+      "target_gloss": "公共卫生",
+      "sense_scope": "固定搭配 public health，指面向population的疾病预防与健康保障，不指某个人的体检。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：public health（公共卫生）强调群体层面，对照 private healthcare（私人医疗）。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--health_vs_healthy",
+      "title": "health / healthy / heal 辨析",
+      "words": [
+        "health",
+        "healthy",
+        "heal"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "health 是名词「健康、状况」；healthy 是形容词「健康的」；heal 是动词「治愈」。三个词不能互换位置。",
+          "example": "My health is improving. / a healthy lifestyle / The wound healed quickly."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "health 配 in good health / health condition / health care；healthy 配 healthy eating / healthy lifestyle；heal 配 heal a wound / heal from…",
+          "example": "He is in poor health. / She keeps a healthy diet. / Most patients heal from the flu within a week."
+        },
+        {
+          "title": "易错点",
+          "detail": "health 是不可数名词，不能加 s；也不能用 health 代替形容词（要说 healthy）。",
+          "example": "× her healths  √ her health / × in good healthy  √ in good health"
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "health",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import '../ai.dart';
 import '../db.dart';
@@ -6,9 +7,14 @@ import '../learning.dart';
 import '../models.dart';
 import '../online_dict.dart';
 import '../online_tts.dart';
+import '../semantic_graph.dart';
+import '../semantic_graph_derived.dart';
 import '../tts_service.dart';
 import '../word_family.dart';
 import 'dict_sources_sheet.dart';
+import 'semantic_graph_preview.dart';
+import 'semantic_graph_view.dart';
+import 'word_distinction_sheet.dart';
 
 /// 点词弹窗：离线丰富释义 + 发音 + 加入生词本 + 在线例句 + （联网）AI 语境释义
 Future<void> showWordSheet(
@@ -18,6 +24,7 @@ Future<void> showWordSheet(
   int? materialId,
   String translation = '',
   int timeMs = 0,
+  bool fromGraph = false,
 }) {
   return showModalBottomSheet(
     context: context,
@@ -28,7 +35,8 @@ Future<void> showWordSheet(
         sentence: sentence,
         materialId: materialId,
         translation: translation,
-        timeMs: timeMs),
+        timeMs: timeMs,
+        fromGraph: fromGraph),
   );
 }
 
@@ -38,12 +46,16 @@ class _WordSheet extends StatefulWidget {
   final int? materialId;
   final String translation;
   final int timeMs;
+
+  /// 是否从局部语义图的节点点进来：是且本词无样例时，展示「暂无样例」提示（不切中心、不联网）。
+  final bool fromGraph;
   const _WordSheet({
     required this.word,
     required this.sentence,
     this.materialId,
     this.translation = '',
     this.timeMs = 0,
+    this.fromGraph = false,
   });
 
   @override
@@ -61,6 +73,134 @@ class _WordSheetState extends State<_WordSheet> {
   bool _onlineLoading = false;
   OnlineDictResult? _online;
   bool _saved = false;
+  SemanticGraph? _semanticGraph;
+  String? _semanticGraphError;
+
+  /// 索引里已收录内容包的词（v2.28.0 起多词）：用于「暂无样例 / 暂无内容包」时给出落点。
+  List<String> _sampleWords = const <String>[];
+
+  /// v2.29.0：当前正在展示的关系图属于哪个词。
+  /// 点已收录词 chip 时就地切换（不跳页、不联网、不臆造）。
+  String _graphWord = '';
+
+  /// v2.31.0：当前图是**词典推导图**（离线词库原文推导，未人工逐条核验）还是精图。
+  /// 用于界面区分徽章与文案——推导图不得冒充已核验。
+  bool _semanticGraphDerived = false;
+
+  /// v2.29.0：切换到另一个收录词的关系图。取的是该词自己的资产文件，
+  /// 数据缺失就如实报错，不回落成空白、不联网生成。
+  Future<void> _switchGraphWord(String word) async {
+    final target = word.trim().toLowerCase();
+    if (target.isEmpty || target == _graphWord) return;
+    setState(() {
+      _semanticGraph = null;
+      _semanticGraphError = null;
+      _graphWord = target;
+    });
+    try {
+      final rawIndex = await rootBundle.loadString(kSemanticGraphIndexAsset);
+      final parsedIndex = parseSemanticGraphIndex(rawIndex);
+      if (!parsedIndex.ok) {
+        if (mounted) setState(() => _semanticGraphError = '本地样例数据损坏：${parsedIndex.issues.first}');
+        return;
+      }
+      final entry = parsedIndex.index!.entryFor(target);
+      if (entry == null) {
+        // v2.31.0：不在精图索引里 ⇒ 走词典推导通道（离线、确定性）。
+        final derived = _buildDerivedGraph(
+          target,
+          DictService.lookup(target),
+          DictService.relatedPhrases(target),
+        );
+        if (!mounted) return;
+        setState(() {
+          if (derived != null) {
+            _semanticGraph = derived;
+            _semanticGraphDerived = true;
+            _semanticGraphError = null;
+          } else {
+            _semanticGraph = null;
+            _semanticGraphDerived = false;
+            _semanticGraphError = '「$target」暂无内容：既不在精图收录范围，词典里也推不出关系';
+          }
+        });
+        return;
+      }
+      final raw = await rootBundle.loadString(entry.assetPath);
+      final parsed = parseSemanticGraph(raw);
+      if (!mounted) return;
+      setState(() {
+        if (parsed.ok) {
+          _semanticGraph = parsed.graph;
+          _semanticGraphDerived = false;
+          _semanticGraphError = null;
+        } else {
+          _semanticGraph = null;
+          _semanticGraphDerived = false;
+          _semanticGraphError = '本地样例数据损坏：${parsed.issues.first}';
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _semanticGraphError = '本地样例数据损坏（无法读取 $kSemanticGraphIndexAsset）');
+    }
+  }
+
+  /// v2.29.0：已收录词的 chip 行（Wrap 全展示，一眼看全，不用横滑）。
+  /// 已收录词芯片（v2.30.0 起收敛到 kGraphWordChipLimit 个）。
+  ///
+  /// 旧版是**无上限全量铺开**——v2.29.0 时只有 6 个词看不出问题，
+  /// 一旦扩到几十个词，这排芯片会把词条弹窗撑爆（大哥问「多了会怎样」时核出来的）。
+  /// 超出部分**不静默丢掉**：明确告知还剩多少个，并给一个跳到搜索框的入口。
+  Widget _sampleWordChips(ColorScheme cs) {
+    if (_sampleWords.isEmpty) {
+      return Text('本地内容包暂时没有收录任何词。',
+          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant));
+    }
+    final shown = _sampleWords.take(kGraphWordChipLimit).toList(growable: false);
+    final rest = _sampleWords.length - shown.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: shown.map((w) {
+            final selected = w.toLowerCase() == _graphWord.toLowerCase();
+            return ActionChip(
+              label: Text(w),
+              onPressed: () => _switchGraphWord(w),
+              backgroundColor: cs.surfaceContainerLow,
+              labelStyle: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+              ),
+              side: BorderSide(color: selected ? cs.primary : cs.outlineVariant),
+            );
+          }).toList(),
+        ),
+        if (rest > 0) ...[
+          const SizedBox(height: 8),
+          Text('还有 $rest 个收录词，这里只列出前 ${shown.length} 个；'
+              '用搜索可以一次找全（本地内容包共收录 ${_sampleWords.length} 个词）。',
+              style: TextStyle(fontSize: 12, height: 1.5, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: _openGraphBrowser,
+            icon: const Icon(Icons.search, size: 16),
+            label: const Text('搜索全部收录词'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// v2.30.0：跳到语义图浏览器（那里顶部有搜索框，能搜全部收录词）。
+  /// 词条弹窗本身是 bottom sheet ⇒ 先关掉自己再开预览，否则两层弹层叠不住。
+  void _openGraphBrowser() {
+    Navigator.pop(context);
+    showSemanticGraphPreview(context);
+  }
 
   @override
   void initState() {
@@ -73,10 +213,50 @@ class _WordSheetState extends State<_WordSheet> {
     try {
       await DictService.ensureLoaded();
     } catch (_) {}
+    // v2.32.0：形近易混词表（可选增强）。这里必须 await——推导图是**同步**构建的，
+    // 表没加载完就构建 ⇒ 静默少一类关系（与"本来就没有"无法区分）。
+    try {
+      await DictService.ensureConfusableLoaded();
+    } catch (_) {}
     final e = DictService.lookup(w);
     final ph = DictService.relatedPhrases(w);
     final sr = DictService.sameRoot(w);
     final existing = await AppDb.instance.findWord(w);
+    // 局部语义图（v2.28.0 起多词）：按词查 index.json，命中才显示图谱区；
+    // v2.31.0：未收录的词**不再只显示「本词暂无内容包」**，而是走**词典推导通道**
+    // （离线词库原文确定性推导），让「搜别的词」点进来有图可看。
+    SemanticGraph? graph;
+    String? graphError;
+    List<String> sampleWords = const <String>[];
+    var isDerived = false;
+    try {
+      final rawIndex = await rootBundle.loadString(kSemanticGraphIndexAsset);
+      final parsedIndex = parseSemanticGraphIndex(rawIndex);
+      if (parsedIndex.ok) {
+        sampleWords = parsedIndex.index!.words;
+        final entry = parsedIndex.index!.entryFor(w);
+        if (entry != null) {
+          final raw = await rootBundle.loadString(entry.assetPath);
+          final parsed = parseSemanticGraph(raw);
+          if (parsed.ok && parsed.graph!.word.word.toLowerCase() == w) {
+            graph = parsed.graph;
+          } else if (parsed.ok) {
+            graphError = '本地样例数据损坏：中心词与索引登记不一致';
+          } else {
+            graphError = '本地样例数据损坏：${parsed.issues.first}';
+          }
+        } else {
+          // v2.31.0：词典推导通道（纯离线、不联网、不接 AI）。
+          final derived = _buildDerivedGraph(w, e, ph);
+          if (derived != null) {
+            graph = derived;
+            isDerived = true;
+          }
+        }
+      }
+    } catch (_) {
+      graphError = '本地样例数据损坏（无法读取 $kSemanticGraphIndexAsset）';
+    }
     if (!mounted) return;
     setState(() {
       _entry = e;
@@ -84,7 +264,37 @@ class _WordSheetState extends State<_WordSheet> {
       _sameRoot = sr;
       _loading = false;
       _saved = existing != null;
+      _semanticGraph = graph;
+      _semanticGraphError = graphError;
+      _sampleWords = sampleWords;
+      _semanticGraphDerived = isDerived;
+      // v2.29.0：记录当前展示的是哪个词的图（未收录词初始为空，点 chip 后切换）
+      _graphWord = graph != null ? w : '';
     });
+  }
+
+  /// v2.31.0：词典推导图（纯离线）。
+  /// 数据源全部来自本地离线词库：x 字段（词形变化）、正向枚举派生词、短语库。
+  /// 推导不出任何关系时返回 null——此时如实显示「本词暂无内容包」，不硬凑。
+  SemanticGraph? _buildDerivedGraph(String w, DictEntry? entry, List<DictEntry> phrases) {
+    if (entry == null) return null;
+    final wordSet = DictService.wordSet ?? const <String>{};
+    return buildDerivedSemanticGraph(
+      word: entry.word,
+      phonetic: entry.phonetic,
+      translation: entry.translation,
+      tags: entry.examLabels,
+      exchange: entry.exchange,
+      sameRootWords: const <String>[],
+      phrases: phrases.map((DictEntry e) => e.word).toList(),
+      // v2.35.0：带短语中文释义进推导图，搭配弹窗显示「第一人称」这类实义。
+      phraseGlosses: <String, String>{
+        for (final e in phrases)
+          if (e.translation.trim().isNotEmpty) e.word.toLowerCase(): e.translation.trim(),
+      },
+      confusable: confusableGroupFrom(DictService.confusableWords, entry.word),
+      allowedSameRootWords: wordSet,
+    );
   }
 
   Future<void> _addWord() async {
@@ -176,21 +386,25 @@ class _WordSheetState extends State<_WordSheet> {
         child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary)),
       );
 
-  /// 词族分区：把同义词（在线）/同根词（离线）/常用搭配（离线）聚合成一个统一区。
-  /// 低风险版——不画思维导图、不臆造反义词/形近词（本地词典无可靠数据源）；
-  /// 只把已有的三类数据聚到一起、去重、限幅。空则返回空列表（分区不显示）。
+  /// 词族分区：把同义词/反义词（在线）/同根词/常用搭配（离线）聚合成一个统一区。
+  /// v2.33.0：新增反义词组（来源 Free Dictionary／维基词典，CC BY-SA 4.0）。
+  /// 形近词不在这里展示——它在局部语义图里已是红色「易混」节点且带辨析句，
+  /// 同一屏给两处相同内容属冗余。
+  /// 空则返回空列表（分区不显示）。
   List<Widget> _wordFamilySection(ColorScheme cs) {
     final groups = buildWordFamily(
       synonyms: _online?.synonyms ?? const [],
+      antonyms: _online?.antonyms ?? const [],
       sameRoot: _sameRoot.map((e) => e.word),
       phrases: _phrases.map((e) => e.word),
     );
     if (groups.isEmpty) return const [];
     final out = <Widget>[_sectionTitle('词族', cs)];
     for (final g in groups) {
+      final note = g.sourceNote.isEmpty ? '' : '（${g.sourceNote}）';
       out.add(Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        child: Text('${g.label}：',
+        child: Text('${g.label}$note：',
             style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
       ));
       out.add(Padding(
@@ -212,6 +426,13 @@ class _WordSheetState extends State<_WordSheet> {
         ),
       ));
     }
+    out.add(Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        '在线词条来自维基词典（Wiktionary，CC BY-SA 4.0）；离线词族来自随包词典。',
+        style: TextStyle(fontSize: 11, color: cs.outline),
+      ),
+    ));
     return out;
   }
 
@@ -273,6 +494,308 @@ class _WordSheetState extends State<_WordSheet> {
     );
   }
 
+  // ---- 局部语义图（v2.28.0 起多词：按索引查表，仅一层；不联网、不自动展开）----
+
+  void _graphToast(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  void _onTapSemanticRelation(SemanticRelation r) {
+    if (r.type == 'collocation') {
+      showSemanticCollocationSheet(context, r);
+      return;
+    }
+    // 单词节点：复用现有词条弹窗，不另造词条页；无样例的词只提示不切中心。
+    // v2.34.0：不再先 pop——保留当前词卡在栈里，新词卡的「← 返回」能回到上一级语义图。
+    showWordSheet(
+      context,
+      word: r.target,
+      sentence: widget.sentence,
+      materialId: widget.materialId,
+      translation: widget.translation,
+      timeMs: widget.timeMs,
+      fromGraph: true,
+    );
+  }
+
+  void _onLongPressSemanticRelation(SemanticRelation r) {
+    final graph = _semanticGraph;
+    final d = graph == null ? null : findSemanticDistinctionForWord(graph, r.target);
+    if (d != null) {
+      showWordDistinctionSheet(context, d);
+      return;
+    }
+    _graphToast('该节点暂无辨析（当前词只提供一组辨析）');
+  }
+
+  void _onTapSemanticCenter() {
+    final graph = _semanticGraph;
+    if (graph == null) return;
+    _graphToast('中心词 ${graph.word.word}：本图收录的关系都围绕它');
+  }
+
+  void _onTapSemanticBlank() {
+    final graph = _semanticGraph;
+    if (graph == null) return;
+    final isDefault = graph.word.word.toLowerCase() == graph.uiHint.defaultCenter.toLowerCase();
+    if (!isDefault) {
+      // 预留给多中心：回到该图登记的默认中心词。
+      Navigator.pop(context);
+      showWordSheet(
+        context,
+        word: graph.uiHint.defaultCenter,
+        sentence: widget.sentence,
+        materialId: widget.materialId,
+        translation: widget.translation,
+        timeMs: widget.timeMs,
+      );
+      return;
+    }
+    _graphToast('当前中心已是 ${graph.word.word}（点空白回中心：仅在切换到其他有样例中心时触发）');
+  }
+
+  void _returnToSample(String word) {
+    Navigator.pop(context);
+    showWordSheet(
+      context,
+      word: word,
+      sentence: widget.sentence,
+      materialId: widget.materialId,
+      translation: widget.translation,
+      timeMs: widget.timeMs,
+    );
+  }
+
+  Widget _pendingDot() => Container(
+    width: 8,
+    height: 8,
+    decoration: BoxDecoration(
+      color: const Color(0xFFF2A900),
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white, width: 1.2),
+    ),
+  );
+
+  /// 局部语义图分区（v2.28.0 起多词）：本词在索引里有内容包才显示图；
+  /// 其它词从图谱点进来时只提示「暂无样例」并给出返回有样例词的入口。
+  /// 超过节点上限时由 sliceRelationsForDisplay 截断，并把 hiddenCount 显式展示，不静默丢弃。
+  ///
+  /// v2.29.0：本词未收录时**不再整块消失**（旧行为 return const []，用户判定"功能不存在"），
+  /// 改为显式说明「本词暂无内容包」，并把已收录词逐个列出、点一下就能当场切到那个词的图。
+  List<Widget> _semanticGraphSection(ColorScheme cs) {
+    final graph = _semanticGraph;
+    if (graph == null && _semanticGraphError == null && !widget.fromGraph) {
+      // v2.31.0：走到这里说明**词典推导也推不出关系**（既不在精图收录范围，
+      // 词库里也没有它的词形变化/派生词/搭配）。如实说明，不静默消失。
+      return <Widget>[
+        _sectionTitle('局部语义图', cs),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('本词暂无内容包',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: cs.onSurface)),
+              const SizedBox(height: 4),
+              Text(
+                '「${widget.word}」既不在已核验的精图范围（当前 ${_sampleWords.length} 个词）里，'
+                '词典里也推不出它的词族与搭配关系。'
+                '不联网生成关系、不臆造词条；下面是已收录的词，点一下直接看它的关系图。',
+                style: TextStyle(fontSize: 12, height: 1.5, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              _sampleWordChips(cs),
+            ],
+          ),
+        ),
+      ];
+    }
+    final out = <Widget>[_sectionTitle('局部语义图', cs)];
+    if (graph == null) {
+      if (_semanticGraphError != null) {
+        out.add(Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cs.errorContainer.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: cs.error.withValues(alpha: 0.4)),
+          ),
+          child: Text(
+            _semanticGraphError!,
+            style: TextStyle(fontSize: 13, height: 1.5, color: cs.onSurface),
+          ),
+        ));
+        return out;
+      }
+      out.add(Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 10),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: Column(
+          children: [
+            Text('暂无样例', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: cs.onSurface)),
+            const SizedBox(height: 4),
+            Text(
+              '本地内容包只收录了部分词，本词还没有内容包；不切换中心、不联网生成关系。',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, height: 1.5, color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            if (_sampleWords.isNotEmpty)
+              TextButton(
+                onPressed: () => _returnToSample(_sampleWords.first),
+                child: Text('返回 ${_sampleWords.first} 样例'),
+              ),
+          ],
+        ),
+      ));
+      return out;
+    }
+
+    final slice = sliceRelationsForDisplay(graph.relations, maxNodes: graph.uiHint.maxNodes);
+    final layout = layoutSemanticGraphRing(slice.visible);
+    final total = graph.relations.length;
+    final pending = graph.relations.where((SemanticRelation r) => r.reviewStatus == 'pending').length;
+    // 辨析按「图的中心词」找：v2.29.0 起可切到别的词，widget.word 未必还是这张图的中心词。
+    final distinct = findSemanticDistinctionForWord(graph, graph.word.word) ??
+        findSemanticDistinctionForWord(graph, widget.word);
+
+    out.add(Container(
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.8)),
+      ),
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // v2.29.0：收录词切换行（Wrap 全展示，一眼看全；点一下就地换图，不跳页）
+          if (_sampleWords.length > 1) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: _sampleWordChips(cs),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '中心词 ${graph.word.word} · $total 条关系',
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
+                ),
+                if (graph.uiHint.showPendingBadge)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _pendingDot(),
+                      const SizedBox(width: 4),
+                      Text(
+                        // v2.31.0：推导图明确写「词典推导」，不与精图的核验徽章混淆。
+                        _semanticGraphDerived
+                            ? '词典推导 · 未人工核验'
+                            : '${graph.uiHint.pendingBadgeText} $pending/$total',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF8A5A00)),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 2),
+          SemanticGraphView(
+            graph: graph,
+            layout: layout,
+            onTapRelation: _onTapSemanticRelation,
+            onLongPressRelation: _onLongPressSemanticRelation,
+            onTapCenter: _onTapSemanticCenter,
+            onTapBlank: _onTapSemanticBlank,
+          ),
+          const SemanticGraphLegend(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            child: Text(
+              _semanticGraphDerived
+                  ? '词典推导图：关系由本地离线词库原文确定性推导（词形变化／派生词／常用搭配／形近易混），'
+                      '只含词典直接写着的关系，不含近义·相关·对照（离线词库无可靠字段，不臆造）；'
+                      '未经人工逐条核验。单击节点看词条或搭配说明。'
+                  : '单击节点看词条或搭配说明；长按节点弹出辨析；点空白回中心。'
+                      '内容为自编并已人工核验，不代表权威词典结论。',
+              style: TextStyle(fontSize: 10.5, height: 1.5, color: cs.onSurfaceVariant),
+            ),
+          ),
+          if (slice.hiddenCount > 0)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF4DC),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '还有 ${slice.hiddenCount} 条未展示（超出上限 ${graph.uiHint.maxNodes} 节点时按权重截断并明示，不静默丢弃）',
+                style: const TextStyle(fontSize: 11, height: 1.45, color: Color(0xFF8A5A00)),
+              ),
+            ),
+        ],
+      ),
+    ));
+
+    if (distinct != null) {
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: OutlinedButton(
+          onPressed: () => showWordDistinctionSheet(context, distinct),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(44),
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            side: BorderSide(color: cs.outlineVariant),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                      text: distinct.words.join(' / '),
+                      style: TextStyle(fontWeight: FontWeight.w600, color: cs.primary),
+                    ),
+                    const TextSpan(text: ' 辨析'),
+                  ]),
+                  style: TextStyle(fontSize: 13, color: cs.onSurface),
+                ),
+              ),
+              Text(
+                distinct.status == 'pending' ? '待核验 ›' : '查看 ›',
+                style: const TextStyle(fontSize: 11, color: Color(0xFF8A5A00)),
+              ),
+            ],
+          ),
+        ),
+      ));
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -289,6 +812,24 @@ class _WordSheetState extends State<_WordSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // v2.34.0：从语义图节点点进来的词卡给「← 返回」——上一级图留在栈里，pop 即回。
+                if (widget.fromGraph)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.arrow_back, size: 18),
+                        label: const Text('返回语义图'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ),
+                  ),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -439,6 +980,8 @@ class _WordSheetState extends State<_WordSheet> {
                       ),
                     ),
                 ],
+                // 局部语义图分区：与原型一致，放在 词族/常用短语 之后、「语境：」之前（含底部辨析入口）。
+                ..._semanticGraphSection(cs),
                 const SizedBox(height: 12),
                 Text('语境：${widget.sentence}', style: dt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                 const SizedBox(height: 12),

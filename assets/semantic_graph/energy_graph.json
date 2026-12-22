@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.30.0 新增：素材高频词。关系与辨析已联网核对（剑桥词典），review_status=approved。",
+  "word": {
+    "word": "energy",
+    "phonetic_uk": "/ˈen.ə.dʒi/",
+    "phonetic_us": "/ˈen.ɚ.dʒi/",
+    "pos": [
+      "n."
+    ],
+    "brief_meaning": "n. 精力；活力；能量；能源",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "本词只取名词义，且分两支：人的「精力/活力」与能源义的「能量/能源」；两支在关系里各自标清，不混。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "energy--power",
+      "target": "power",
+      "type": "synonym",
+      "weight": 78,
+      "target_gloss": "n. 力量；精力；权力",
+      "sense_scope": "energy 与 power 在「使人有活动能力的力气」义上近义；剑桥释义 energy 时本身就用了 power 一词。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但落点不同：energy 偏「可支配的精力储备」，power 偏「力量本身」或「权力」；have the energy to do 与 the power to do 语气有别。"
+    },
+    {
+      "rel_id": "energy--enthusiasm",
+      "target": "enthusiasm",
+      "type": "synonym",
+      "weight": 74,
+      "target_gloss": "n. 热情；热忱",
+      "sense_scope": "剑桥在 energy 的褒义用法里直接把它等同于 enthusiasm（写作充满热情与活力）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义：energy 偏「往外使的劲头」，enthusiasm 偏「情绪上的兴奋」；两者可同时出现但不是同一个词。"
+    },
+    {
+      "rel_id": "energy--strength",
+      "target": "strength",
+      "type": "related",
+      "weight": 76,
+      "target_gloss": "n. 力气；强度；优势",
+      "sense_scope": "energy（能量/精力）与 strength（力气/强度）相关，同属「有多大劲」这一度量。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关但不同：strength 多指肌肉力气或承受力（the strength to lift），energy 多指可供消耗的精力总量。"
+    },
+    {
+      "rel_id": "energy--fuel",
+      "target": "fuel",
+      "type": "related",
+      "weight": 70,
+      "target_gloss": "n. 燃料；动力；助燃物",
+      "sense_scope": "energy 与 fuel 相关：fuel 是产生 energy 的东西，能量本身不是燃料。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：fuel to energy 是「燃料与能量」的关系，别混为一物；引申义 food is fuel for the body 也属比喻。"
+    },
+    {
+      "rel_id": "energy--exhaustion",
+      "target": "exhaustion",
+      "type": "contrast",
+      "weight": 66,
+      "target_gloss": "n. 精疲力竭；耗尽",
+      "sense_scope": "energy（还有劲）与 exhaustion（没劲了）构成同一维度两端。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照轴是「精力余量」：能量低不等于耗尽，耗尽是低到见底；用词强度不同。"
+    },
+    {
+      "rel_id": "energy--energetic",
+      "target": "energetic",
+      "type": "word_family",
+      "weight": 78,
+      "target_gloss": "a. 精力充沛的；活跃的",
+      "sense_scope": "energy 派生形容词 energetic，描述人的状态。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：energy → energetic（人精力足）。注意 energetic 形容人，energy 是那个「能量」本身。"
+    },
+    {
+      "rel_id": "energy--motivation",
+      "target": "motivation",
+      "type": "confusable",
+      "weight": 72,
+      "target_gloss": "n. 动力；积极性；动机",
+      "sense_scope": "energy 与 motivation 易混：一个是「有没有劲」，一个是「想不想做」；缺 motivation 但有 energy 也会不动。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：She has the energy but no motivation to finish the project.；两者可以同时高，也可以一高一低。"
+    },
+    {
+      "rel_id": "energy--energy level",
+      "target": "energy level",
+      "type": "collocation",
+      "weight": 88,
+      "target_gloss": "精力水平；能量水平",
+      "sense_scope": "固定搭配 energy level，谈论某人一天中的精力高低。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：a low energy level（精力不济）、boost one’s energy level（提升精力）。"
+    },
+    {
+      "rel_id": "energy--nuclear energy",
+      "target": "nuclear energy",
+      "type": "collocation",
+      "weight": 84,
+      "target_gloss": "核能；核能发电",
+      "sense_scope": "固定搭配 nuclear energy，能源义的典型搭配。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：nuclear energy（核能）、renewable energy（可再生能源）、energy crisis（能源危机）。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--energy_vs_power",
+      "title": "energy / power / strength 辨析",
+      "words": [
+        "energy",
+        "power",
+        "strength"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "三个都是名词，但所指不同：energy 是可消耗的「能量/精力」，power 是「力量/权力」，strength 是「力气/强度/优势」。",
+          "example": "I don’t have the energy to get out of bed. / the power to decide / the strength to carry it."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "have the energy to do；have the power to do；have the strength to do——结构像，语义分工不同。",
+          "example": "I have the energy but not the strength to carry the box."
+        },
+        {
+          "title": "易错点",
+          "detail": "energy 作「精力」义时是不可数名词，不加 s；energies 只在「全部心力」这一固定说法里用复数。",
+          "example": "√ channel all my energies into a new career  √ I haven’t much energy today"
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "energy",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

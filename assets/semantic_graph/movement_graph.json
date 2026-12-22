@@ -1,0 +1,231 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.28.0 新增：素材高频词。全部关系与辨析已联网核对（剑桥/merriam-webster/wiktionary），review_status=approved。",
+  "word": {
+    "word": "movement",
+    "phonetic_uk": "/ˈmuːvmənt/",
+    "phonetic_us": "/ˈmuːvmənt/",
+    "pos": [
+      "n."
+    ],
+    "brief_meaning": "n. 运动；移动；倾向；变化；（社会）运动；乐章",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL"
+    ],
+    "sense_scope": "主取「位置/状况的改变」与「社会思潮运动」两个高频义项；乐章、钟表机芯、航空起降等低频义项不展开关系。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "movement--motion",
+      "target": "motion",
+      "type": "synonym",
+      "weight": 84,
+      "target_gloss": "n. 运动；移动 v. 提议",
+      "sense_scope": "movement 与 motion 在「位置改变」义上近义；motion 另有「提议（会议动议）」与「钟表机芯」义，不在此列。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义有分工：movement 更常指有组织、有目的的移动（社会运动、艺术流派、乐章），motion 更偏物理层面的连续运动（行星的运动）。"
+    },
+    {
+      "rel_id": "movement--activity",
+      "target": "activity",
+      "type": "related",
+      "weight": 72,
+      "target_gloss": "n. 活动；行动",
+      "sense_scope": "movement 与 activity 都指「发生着的活动」；activity 侧重行为本身，movement 侧重状态改变的过程。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：activity 是「活动」这件事，movement 是「活动/移动」的过程；There has been little movement in the dollar 里指「价格没有变动」。"
+    },
+    {
+      "rel_id": "movement--stillness",
+      "target": "stillness",
+      "type": "contrast",
+      "weight": 68,
+      "target_gloss": "n. 静止；不动",
+      "sense_scope": "movement（位置改变）与 stillness（静止）在物理义上构成对照；不涉及社会义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照：反义词是 stillness / immobility；Merriam-Webster 同义词表列 motion，反义词表列 immobility、stillness。"
+    },
+    {
+      "rel_id": "movement--move",
+      "target": "move",
+      "type": "word_family",
+      "weight": 76,
+      "target_gloss": "v. 移动；搬家 n. 行动",
+      "sense_scope": "movement 由动词 move 加 -ment 派生；move 另有「行动、举措」（a bold move）等义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：move → movement。派生后名词化，强调「移动这件事／这一动」而非单次动作。"
+    },
+    {
+      "rel_id": "movement--mover",
+      "target": "mover",
+      "type": "word_family",
+      "weight": 58,
+      "target_gloss": "n. 推动者；搬动的人",
+      "sense_scope": "movement 与 mover 同根（move 词族）；mover 指发起或推动某一运动的人。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：move → movement / mover。mover 多用于「推动者」义，如 the key mover in the deal。"
+    },
+    {
+      "rel_id": "movement--mobility",
+      "target": "mobility",
+      "type": "related",
+      "weight": 66,
+      "target_gloss": "n. 流动性；机动性",
+      "sense_scope": "movement 与 mobility 都与「能移动」相关；mobility 强调「可动性/流动性」这一属性。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：mobility 是「可移动的程度」（social mobility 社会流动性），movement 是「移动这个动作或运动」。"
+    },
+    {
+      "rel_id": "movement--social movement",
+      "target": "social movement",
+      "type": "collocation",
+      "weight": 88,
+      "target_gloss": "社会运动",
+      "sense_scope": "固定搭配 social movement，指为某目标共同努力的一群人及其行动；只用 movement 不用 motion。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：social movement（社会运动），如 He joined the environmental movement.；同族还有 civil rights movement、art movement。"
+    },
+    {
+      "rel_id": "movement--movement in",
+      "target": "movement in",
+      "type": "collocation",
+      "weight": 74,
+      "target_gloss": "（价格、局面）上的变动",
+      "sense_scope": "固定搭配 movement in sth，指某方面的变动幅度，常用于 market / prices / opinion。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：movement in（…方面的变动），如 There has been no movement in oil prices.；注意这里的 in 后面接被动的方面。"
+    },
+    {
+      "rel_id": "movement--shift",
+      "target": "shift",
+      "type": "confusable",
+      "weight": 80,
+      "target_gloss": "n. 转变；转移 v. 转移",
+      "sense_scope": "movement 与 shift 都可指「变化」；movement 侧重移动/运动本身，shift 侧重焦点或状态的转移。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：movement 侧重物理或实际的移动，shift 侧重方向、焦点或状态的转变（a shift in focus、shift in policy）。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--movement_vs_motion",
+      "title": "movement / motion 辨析",
+      "words": [
+        "movement",
+        "motion"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "两者都是名词。movement 更通用，可指具体移动，也可指社会、艺术思潮上的「运动」；motion 多用于物理、机械语境，指位置持续改变的过程。",
+          "example": "The movement of the crowd was chaotic. / The motion of the planet is predictable."
+        },
+        {
+          "title": "典型搭配",
+          "detail": "movement 常与 social / civil rights / art 搭配；motion 常与 pendulum / planet / camera 搭配。",
+          "example": "Women have always been at the forefront of the Green movement. / He panned the camera, giving a sense of motion."
+        },
+        {
+          "title": "易错点",
+          "detail": "会议上的「动议」是 motion，不是 movement；而「某项政策有进展」是 movement in。",
+          "example": "The senator introduced a motion to amend the policy. / There has been little movement in the dollar."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "movement",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.30.0 新增：素材高频词。关系与辨析已联网核对（剑桥词典），review_status=approved。",
+  "word": {
+    "word": "pressure",
+    "phonetic_uk": "/ˈpreʃər/",
+    "phonetic_us": "/ˈpreʃər/",
+    "pos": [
+      "n.",
+      "v."
+    ],
+    "brief_meaning": "n. 压力；压强；逼迫 v. 施压；迫使",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "剑桥把 pressure 分作三类义项：处境带来的压力、液气体的压强、推力产生的力。本图以前两类为主，物理义只在 related 关系里点到。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "pressure--stress",
+      "target": "stress",
+      "type": "synonym",
+      "weight": 82,
+      "target_gloss": "n. 压力；重压；精神紧张",
+      "sense_scope": "pressure 与 stress 在「压力」义上近义，是最常被拿来辨析的一组。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但落点不同：pressure 偏「外部施加的力或处境」，stress 偏「人承受这份压力时的身心负荷」；the pressures of work / under a lot of stress。"
+    },
+    {
+      "rel_id": "pressure--force",
+      "target": "force",
+      "type": "related",
+      "weight": 74,
+      "target_gloss": "n. 力；作用力；力量",
+      "sense_scope": "pressure 在物理义上就是「单位面积上受到的力」，与 force 直接相关。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：force 是力本身，pressure 是力压在单位面积上的结果；water pressure / a powerful punch。"
+    },
+    {
+      "rel_id": "pressure--problem",
+      "target": "problem",
+      "type": "related",
+      "weight": 70,
+      "target_gloss": "n. 困难；难题；问题",
+      "sense_scope": "剑桥收录 pressure 的义项「使人担心或不开心的困难处境」，故与 problem 相关。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：the pressures of work 指工作带来的种种压力，重在处境而非单个难题。"
+    },
+    {
+      "rel_id": "pressure--ease",
+      "target": "ease",
+      "type": "contrast",
+      "weight": 66,
+      "target_gloss": "n. 轻松；宽裕；自在",
+      "sense_scope": "pressure（有压力）与 ease（轻松无忧）在处境这一维度上互为两端。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照轴是「负担轻重」：under pressure 与 at ease 是一对；注意 ease 也能作动词「减轻」，此时不是反义。"
+    },
+    {
+      "rel_id": "pressure--press",
+      "target": "press",
+      "type": "word_family",
+      "weight": 72,
+      "target_gloss": "v. 按；压；催促；施压",
+      "sense_scope": "pressure 派生自 press（按、压），是同根派生关系。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：press（按压）→ pressure（压强、压力）。动词 pressure 则是「对…施压」，等于 put pressure on。"
+    },
+    {
+      "rel_id": "pressure--tension",
+      "target": "tension",
+      "type": "confusable",
+      "weight": 78,
+      "target_gloss": "n. 紧张；紧张关系；张力",
+      "sense_scope": "pressure 与 tension 易混：tension 多指关系上的紧张或物理张力，pressure 偏力的施加与处境。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：tension between the two sides（双方之间的紧张关系）；a tense moment（紧张时刻）；pressure 说的是「有多大的压」。"
+    },
+    {
+      "rel_id": "pressure--under pressure",
+      "target": "under pressure",
+      "type": "collocation",
+      "weight": 92,
+      "target_gloss": "在压力下；处于紧张状态",
+      "sense_scope": "固定搭配 under pressure，牛津与剑桥都收录；也作 under pressure of time（在时间压力下）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：under pressure（压力之下）、under pressure to do（面临…的压力）、work under pressure。"
+    },
+    {
+      "rel_id": "pressure--peer pressure",
+      "target": "peer pressure",
+      "type": "collocation",
+      "weight": 88,
+      "target_gloss": "同侪压力；来自同辈的压力",
+      "sense_scope": "固定搭配 peer pressure，指来自同龄人群体的影响，剑桥收录。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：peer pressure（同伴压力）、under peer pressure from classmates。"
+    },
+    {
+      "rel_id": "pressure--put pressure on",
+      "target": "put pressure on",
+      "type": "collocation",
+      "weight": 90,
+      "target_gloss": "对…施压；迫使…",
+      "sense_scope": "固定搭配 put pressure on sb/sth，剑桥收录；也作 bring pressure to bear on。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：put pressure on somebody（对某人施压）、put pressure on me to make a decision。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--pressure_vs_stress",
+      "title": "pressure / stress / tension 辨析",
+      "words": [
+        "pressure",
+        "stress",
+        "tension"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "pressure 名词兼动词「施压」；stress 名词「压力造成的负担」兼动词「强调」；tension 只作名词。",
+          "example": "They are putting pressure on me. / He stressed the importance of rest. / The tension between them grew."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "pressure 配 under pressure / put pressure on / peer pressure；stress 配 under stress / stressed out；tension 配 tension between / a tense moment。",
+          "example": "He works well under pressure. / She was stressed out before the exam."
+        },
+        {
+          "title": "易错点",
+          "detail": "pressure 说的是「有多少压力、处境如何」，stress 说的是「人扛得累不累」——被施压但没压力感受也是有的。",
+          "example": "√ I’m under a lot of pressure at work.  √ I’m really stressed these days."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "pressure",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

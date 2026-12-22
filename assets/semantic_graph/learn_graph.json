@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.30.0 新增：素材高频词。关系与辨析已联网核对（剑桥/牛津学习者词典），review_status=approved。",
+  "word": {
+    "word": "learn",
+    "phonetic_uk": "/lɜːn/",
+    "phonetic_us": "/lɜːrn/",
+    "pos": [
+      "v."
+    ],
+    "brief_meaning": "v. 学习；学会；得知；领悟",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "本词只取动词义「通过学习/经验获得知识或技能」；名词 learner（学习者）在词族关系中点到为止。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "learn--study",
+      "target": "study",
+      "type": "synonym",
+      "weight": 84,
+      "target_gloss": "v. 学习；研究；攻读",
+      "sense_scope": "learn 与 study 在「学习」义上近义；牛津明确 learn 含义最泛，study 特指花时间攻读某个学科。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但侧重不同：learn 偏「学会、获得知识或技能」这个结果，study 偏「花时间学某门学科」；He is learning to swim. / She studied chemistry for three years."
+    },
+    {
+      "rel_id": "learn--master",
+      "target": "master",
+      "type": "synonym",
+      "weight": 74,
+      "target_gloss": "v. 掌握；精通；驾驭",
+      "sense_scope": "learn 与 master 在「掌握某项技能或语言」义上近义；master 程度更高，指完全吃透。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但有程度差：learn 是学会（可能还不熟），master 是精通；She lived in Italy for several years but never quite mastered the language."
+    },
+    {
+      "rel_id": "learn--knowledge",
+      "target": "knowledge",
+      "type": "related",
+      "weight": 80,
+      "target_gloss": "n. 知识；学识",
+      "sense_scope": "learn（动词，获得知识）与 knowledge（名词，知识本身）构成动宾关系。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：learn 是获得知识这个动作，knowledge 是获得的对象；gain knowledge 是固定说法。"
+    },
+    {
+      "rel_id": "learn--skill",
+      "target": "skill",
+      "type": "related",
+      "weight": 76,
+      "target_gloss": "n. 技能；技巧",
+      "sense_scope": "learn 与 skill 构成动宾关系（习得技能），剑桥把「get knowledge or skill」列为 learn 的核心义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：learn a skill（学会一项技能）；注意 skill 本身不含「学会」这层结果义。"
+    },
+    {
+      "rel_id": "learn--forget",
+      "target": "forget",
+      "type": "contrast",
+      "weight": 68,
+      "target_gloss": "v. 忘记；遗忘",
+      "sense_scope": "learn（习得）与 forget（遗忘）构成学习结果的两端对照，只在这条轴上对照，不作整体反义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照不是互斥反义：人学会的东西也会忘；I have forgotten most of what I learned at school."
+    },
+    {
+      "rel_id": "learn--learned",
+      "target": "learned",
+      "type": "word_family",
+      "weight": 72,
+      "target_gloss": "v. 学会；习得（learn 的过去式/过去分词）",
+      "sense_scope": "learn 词形变化；learned 同时可作形容词「有学问的」，但本条只指过去式/过去分词。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同词形变化：learn → learned / learning；英式另有 learnt。注意 learned 还能作形容词（a learned man），别一律当动词用。"
+    },
+    {
+      "rel_id": "learn--memorize",
+      "target": "memorize",
+      "type": "confusable",
+      "weight": 88,
+      "target_gloss": "v. 记住；背诵",
+      "sense_scope": "learn 与 memorize 在「记住内容」这一义项上重叠；剑桥把 memorize 列为 learn 的同义词，但 learn 还有「理解、习得」义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：learn 强调「学得会、懂」，memorize 强调「把内容记住」；I have to learn one of Hamlet’s speeches for school. / I learned the poem by heart."
+    },
+    {
+      "rel_id": "learn--learn to do",
+      "target": "learn to do",
+      "type": "collocation",
+      "weight": 92,
+      "target_gloss": "学会做某事",
+      "sense_scope": "固定搭配 learn to do sth，后接动词原形；learn 后面不能直接跟动词原形。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：learn to do sth（学会做某事），如 He is learning to play the trumpet.；常见错误是漏掉 to。"
+    },
+    {
+      "rel_id": "learn--learn from",
+      "target": "learn from",
+      "type": "collocation",
+      "weight": 86,
+      "target_gloss": "向…学习；从…中吸取教训",
+      "sense_scope": "固定搭配 learn from sb/sth，可接人或事（也可 learn from doing sth）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：learn from sb（向某人学习）、learn from one’s mistakes（从错误中吸取教训）；牛津把 learn from 列为高频介词搭配。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--learn_vs_study",
+      "title": "learn / study / memorize 辨析",
+      "words": [
+        "learn",
+        "study",
+        "memorize"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "三个都是动词。learn 最通用，意为「获得知识或技能」；study 特指花时间攻读某个学科；memorize 只管「记住」。",
+          "example": "He is learning to swim. / She studied chemistry for three years. / I learned the poem by heart."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "learn 配 to do / about / from；study 配 for（备考）或 at（在某校读）；memorize 常配 by heart。",
+          "example": "I’m learning about Japanese culture. / I have to study for my test. / Learn the lines by heart."
+        },
+        {
+          "title": "易错点",
+          "detail": "learn 后面绝不能直接跟动词原形，必须有 to；也不要用 learn 表示「知道了」（那是 find out / learn of）。",
+          "example": "× He is learning swim. √ He is learning to swim. / We only learned of his death yesterday."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "learn",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

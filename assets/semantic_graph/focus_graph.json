@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.28.0 新增：素材高频词。全部关系与辨析已联网核对（剑桥/牛津/merriam-webster），review_status=approved。",
+  "word": {
+    "word": "focus",
+    "phonetic_uk": "/ˈfəʊkəs/",
+    "phonetic_us": "/ˈfoʊkəs/",
+    "pos": [
+      "n.",
+      "v."
+    ],
+    "brief_meaning": "n. 焦点；焦距；重点 v. 聚焦；集中；使集中",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "名词义「焦点/重点」与动词义「集中」都高频；「焦距」义在辨析中提及，不展开关系。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "focus--concentrate",
+      "target": "concentrate",
+      "type": "synonym",
+      "weight": 80,
+      "target_gloss": "v. 集中；专心",
+      "sense_scope": "focus 与 concentrate 在动词义「集中注意力」上近义；concentrate 另有「浓缩、集中（液体）」义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义：focus 更偏「把焦点对准」，concentrate 更偏「全力投入、聚精会神」；He focused on the problem. / She concentrated on her studies."
+    },
+    {
+      "rel_id": "focus--center",
+      "target": "center",
+      "type": "synonym",
+      "weight": 72,
+      "target_gloss": "n. 中心 v. 集中于",
+      "sense_scope": "focus 与 center 在「中心点」义上近义；focus 偏「被关注的点」，center 偏「几何/组织的中心」。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义：the focus of attention（关注的焦点）与 the center of the debate（争论的中心）语义层次不同，但都可指「重点所在」。"
+    },
+    {
+      "rel_id": "focus--attention",
+      "target": "attention",
+      "type": "related",
+      "weight": 86,
+      "target_gloss": "n. 注意力；注意",
+      "sense_scope": "focus（注意力集中点）与 attention（注意力本身）相关；focus on 是把注意力放到某处。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：focus 是「焦点/集中处」，attention 是「注意力」；focus one’s attention on something 是固定搭配。"
+    },
+    {
+      "rel_id": "focus--focused",
+      "target": "focused",
+      "type": "word_family",
+      "weight": 68,
+      "target_gloss": "a. 专注的；聚焦的",
+      "sense_scope": "focus 派生形容词/副词；focused 表示注意力集中、目标明确。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：focus → focused / focusing。同族还有 focal（焦点上的）、focus（摄影焦点）。"
+    },
+    {
+      "rel_id": "focus--focal",
+      "target": "focal",
+      "type": "word_family",
+      "weight": 60,
+      "target_gloss": "a. 焦点的；中心的",
+      "sense_scope": "focus 派生形容词，常用于 focal point（焦点/核心点）、focal length（焦距）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：focus → focal。多用于技术或搭配层面：the focal point of the debate。"
+    },
+    {
+      "rel_id": "focus--focus on",
+      "target": "focus on",
+      "type": "collocation",
+      "weight": 92,
+      "target_gloss": "专注于；集中（精力）于",
+      "sense_scope": "固定搭配 focus on sth／doing sth；及物动词 focus（不加 on）也可表示「使集中于」。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：focus on（专注于），如 The project focuses on renewable energy.；常见 focus on doing。"
+    },
+    {
+      "rel_id": "focus--in focus",
+      "target": "in focus",
+      "type": "collocation",
+      "weight": 72,
+      "target_gloss": "（影像）聚焦的；清晰的",
+      "sense_scope": "固定搭配 in focus，指画面清晰、焦点对准；反义 out of focus。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：in focus（对焦清晰）／out of focus（虚焦）。摄影、描述镜头时常用。"
+    },
+    {
+      "rel_id": "focus--centre of attention",
+      "target": "centre of attention",
+      "type": "collocation",
+      "weight": 74,
+      "target_gloss": "注意的中心；关注的焦点",
+      "sense_scope": "固定搭配 centre/center of attention，指最受关注的那一点；与 focus 的「焦点」义一致。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：the centre of attention（关注的中心），如 The young singer was the centre of attention."
+    },
+    {
+      "rel_id": "focus--scatter",
+      "target": "scatter",
+      "type": "contrast",
+      "weight": 60,
+      "target_gloss": "v. 分散；散开",
+      "sense_scope": "focus（集中）与 scatter（分散）在「注意力/力量是否聚在一处」上构成对照。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照：与 focus 相反的是 scatter / disperse；Their efforts were scattered. 与 Focus your efforts on one goal. 构成对比。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--focus_vs_concentrate",
+      "title": "focus / concentrate 辨析",
+      "words": [
+        "focus",
+        "concentrate"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "两者作动词都指「集中」；focus 多与 on 连用（focus on），concentrate 多直接接宾语或 on。concentrate 作名词时是「浓缩液」。",
+          "example": "The company focuses on renewable energy. / She concentrated on her studies. / Add more water and the concentrate gets thinner."
+        },
+        {
+          "title": "语义侧重",
+          "detail": "focus 强调「对准某个焦点、看清/抓住重点」；concentrate 强调「把全部注意力或资源压在一起」。",
+          "example": "His question focused on the budget. / She concentrated all her energy on the final exam."
+        },
+        {
+          "title": "易错点",
+          "detail": "photography、microscopy 语境里的「焦点、聚焦」是 focus，不是 concentrate；concentrate 属于化学/溶液义。",
+          "example": "错：The photo is out of concentrate. 对：The photo is out of focus."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "focus",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

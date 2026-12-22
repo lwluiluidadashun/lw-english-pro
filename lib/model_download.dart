@@ -66,9 +66,23 @@ int expectedModelBytes(String modelName) {
   }
 }
 
-/// 全部可选档位（供 UI 列表；顺序从快到准）。
+/// 可选档位（供「生成字幕」选择列表；顺序从快到准）。
+/// medium / large 在手机端慢到不可用（769M / 1.55B 参数），已从选择列表移除，
+/// 但保留在 [kCleanableModelNames] 里，让历史已下载的文件仍能被清理。
 /// base-q8 插在 tiny 与 base 之间：比 base 快、体积约 55%，精度略降。
 const List<String> kAllWhisperModels = [
+  'tiny',
+  'base-q8',
+  'base',
+  'small',
+];
+
+List<String> allWhisperModels() => List.unmodifiable(kAllWhisperModels);
+
+/// 可清理档位（含已从选择列表移除的 medium / large）。
+/// 目的：手机上可能残留历史下载的大模型（合计约 7GB），清理页必须看得见、删得掉。
+/// 与选择列表分离是硬口径——删选项 ≠ 断掉清理手段。
+const List<String> kCleanableModelNames = [
   'tiny',
   'base-q8',
   'base',
@@ -78,7 +92,20 @@ const List<String> kAllWhisperModels = [
   'large-v2',
 ];
 
-List<String> allWhisperModels() => List.unmodifiable(kAllWhisperModels);
+/// 模型文件相对 supportDir 的路径（供清理页定位）。
+/// 标准档在根目录；量化档在 asr/models/<档位>/ 子目录，两者互不覆盖。
+String modelRelativePath(String name) {
+  final suffix = modelDirSuffix(name);
+  return suffix.isEmpty ? modelFileName(name) : 'asr/models/$suffix/${modelFileName(name)}';
+}
+
+/// 体积展示：≥1GB 用 GB，否则 MB；0 显示 0 MB。
+String formatModelSize(int bytes) {
+  if (bytes <= 0) return '0 MB';
+  final mb = bytes / 1024 / 1024;
+  if (mb >= 1024) return '${(mb / 1024).toStringAsFixed(2)} GB';
+  return '${mb.round()} MB';
+}
 
 /// 档位展示文案（名称 + 体积 + 特点）。
 String whisperModelLabel(String modelName) {

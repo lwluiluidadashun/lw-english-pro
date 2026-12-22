@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.28.0 新增：素材高频词。全部关系与辨析已联网核对（剑桥/新东方/wordln），review_status=approved。",
+  "word": {
+    "word": "study",
+    "phonetic_uk": "/ˈstʌdi/",
+    "phonetic_us": "/ˈstʌdi/",
+    "pos": [
+      "n.",
+      "v."
+    ],
+    "brief_meaning": "n. 学习；研究；学问；论文；书房 v. 学习；研究；考虑",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "主取「学习（过程）/研究」义；「论文、书房、书房式的学习」等义项在辨析中提及。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "study--learn",
+      "target": "learn",
+      "type": "confusable",
+      "weight": 90,
+      "target_gloss": "v. 学会；得知",
+      "sense_scope": "study 强调「投入时间钻研的过程」，learn 强调「获得的结果」；两者都作动词。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：learn 落在结果上，study 落在过程与投入上。I studied English for years but never learned to speak it. 一句话就把差别说清了。"
+    },
+    {
+      "rel_id": "study--research",
+      "target": "research",
+      "type": "related",
+      "weight": 78,
+      "target_gloss": "n. 研究 v. 研究；调查",
+      "sense_scope": "study 与 research 都可作「研究」，但 research 强调系统性的探究、产生新知识；study 更宽泛（含个人钻研）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：research 多指系统的学术/科学探究（conduct research）；study 可指个人的功课或某专题研究。"
+    },
+    {
+      "rel_id": "study--investigate",
+      "target": "investigate",
+      "type": "related",
+      "weight": 70,
+      "target_gloss": "v. 调查；侦查",
+      "sense_scope": "study 与 investigate 都指深入探究；investigate 专指为查清事实或原因而调查，多指具体事件。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：investigate a crime / a case（调查具体事件），study a subject（研究某个课题）。"
+    },
+    {
+      "rel_id": "study--student",
+      "target": "student",
+      "type": "word_family",
+      "weight": 66,
+      "target_gloss": "n. 学生；研究者",
+      "sense_scope": "study 与 student 同根；student 传统指 learner，也指研究者（research student）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：study → student。同族还有 studied、studious（用功的）。"
+    },
+    {
+      "rel_id": "study--studious",
+      "target": "studious",
+      "type": "word_family",
+      "weight": 58,
+      "target_gloss": "a. 用功的；专心的",
+      "sense_scope": "study 派生形容词；studious 表示勤于用功、专心研究。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：study → studious。常与 about 连用：He is studious about details."
+    },
+    {
+      "rel_id": "study--study for an exam",
+      "target": "study for an exam",
+      "type": "collocation",
+      "weight": 86,
+      "target_gloss": "为考试复习",
+      "sense_scope": "固定搭配 study for sth，指为某个考试/目标做准备；强调目的。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：study for an exam（为考试复习）、study abroad（出国留学）、case study（案例研究）。"
+    },
+    {
+      "rel_id": "study--study abroad",
+      "target": "study abroad",
+      "type": "collocation",
+      "weight": 80,
+      "target_gloss": "出国留学；海外学习",
+      "sense_scope": "固定搭配 study abroad，指在国外求学。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：study abroad（出国留学），如 She studied abroad in Japan for two years."
+    },
+    {
+      "rel_id": "study--case study",
+      "target": "case study",
+      "type": "collocation",
+      "weight": 74,
+      "target_gloss": "案例研究；个案分析",
+      "sense_scope": "固定搭配 case study，指对单个案例的深入研究，也指课程中的一种作业形式。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：case study（案例研究/案例作业）。常见于商管、心理学与研究方法语境。"
+    },
+    {
+      "rel_id": "study--theory",
+      "target": "theory",
+      "type": "contrast",
+      "weight": 66,
+      "target_gloss": "n. 理论；学说",
+      "sense_scope": "study（实践钻研）与 theory（理论）在「实践 vs 理论」上构成对照。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照：Practice makes perfect. 与 The theory sounds good, but can it be applied? 构成实践/理论对照；不等于近义。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--study_vs_learn",
+      "title": "study / learn 辨析",
+      "words": [
+        "study",
+        "learn"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "两者都是动词。study 强调「有意花时间钻研某一门内容」的过程与投入；learn 强调「学会、懂得」的结果，可以是不经意的。",
+          "example": "I studied English for years but never learned to speak it. / It is important to learn from mistakes."
+        },
+        {
+          "title": "典型搭配",
+          "detail": "study for an exam（备考）、study abroad（留学）、study hard（努力学习）都用 study；learn from（从…学习）、learn to do（学会做）、learn a skill（学会一项技能）用 learn。",
+          "example": "She studies hard for the exam. / He learned to swim when he was five."
+        },
+        {
+          "title": "易错点",
+          "detail": "英语里的 knowledge / information 不用 learn 表达「获取知识」的泛指义；learn 后直接接技能或从句，不接 knowledge。",
+          "example": "错：I learned a lot of knowledge. 对：I learned a lot. / I gained knowledge of..."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "study",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

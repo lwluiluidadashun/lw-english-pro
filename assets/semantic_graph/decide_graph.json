@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.30.0 新增：素材高频词。关系与辨析已联网核对（剑桥/新东方/译典通），review_status=approved。",
+  "word": {
+    "word": "decide",
+    "phonetic_uk": "/dɪˈsaɪd/",
+    "phonetic_us": "/dɪˈsaɪd/",
+    "pos": [
+      "v."
+    ],
+    "brief_meaning": "v. 决定；下决心；裁决；导致",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "本词取动词义；名词 decision 在词族关系中点到。剑桥另收录「决定（比赛结果）」这一义项，在 related 关系里标出。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "decide--choose",
+      "target": "choose",
+      "type": "synonym",
+      "weight": 80,
+      "target_gloss": "v. 选择；挑选",
+      "sense_scope": "decide 与 choose 在「从若干可能中定下来」义上近义；剑桥把 decide 的核心义释为 choose after thinking。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但侧重不同：choose 强调「挑」这个动作，decide 强调「思量后定下来」；I haven’t decided whether to tell him."
+    },
+    {
+      "rel_id": "decide--determine",
+      "target": "determine",
+      "type": "synonym",
+      "weight": 76,
+      "target_gloss": "v. 决定；确定；下决心",
+      "sense_scope": "decide 与 determine 在「作出决定」义上近义；新东方辨析指出 determine 更强调意志坚定、坚持施行。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但语气不同：decide 是普通用词（消除分歧后作决定），determine 带「已下定决心」的重量；a chance meeting decided my career."
+    },
+    {
+      "rel_id": "decide--choice",
+      "target": "choice",
+      "type": "related",
+      "weight": 74,
+      "target_gloss": "n. 选择；选择权",
+      "sense_scope": "decide（动作）与 choice（对象）构成动宾关系。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：make a choice 与 decide 同源；It’s up to you to decide.（选择权在你）这层意思用 choice 更贴。"
+    },
+    {
+      "rel_id": "decide--conclusion",
+      "target": "conclusion",
+      "type": "related",
+      "weight": 70,
+      "target_gloss": "n. 结论；裁决；决定",
+      "sense_scope": "decide 在「裁决、判定」义上与 conclusion 相关（剑桥收录 decide 的裁决义）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：the jury has to decide whether a person is guilty（裁决）与 reach a conclusion（得出结论）同属判定。"
+    },
+    {
+      "rel_id": "decide--hesitate",
+      "target": "hesitate",
+      "type": "contrast",
+      "weight": 72,
+      "target_gloss": "v. 犹豫；踌躇；迟疑",
+      "sense_scope": "decide（已决断）与 hesitate（还在犹豫）构成态度两端的对照。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照轴是「是否还在犹豫」：译典通把 waver / hesitate / pause 列为 decide 的反义方向；I can’t decide for you — it’s up to you."
+    },
+    {
+      "rel_id": "decide--decision",
+      "target": "decision",
+      "type": "word_family",
+      "weight": 78,
+      "target_gloss": "n. 决定；决策；决议",
+      "sense_scope": "decide 派生名词 decision，是本词最重要的词族成员。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：decide → decision（决定）。名词重音在第二音节 /dɪˈsɪʒən/，别读错。"
+    },
+    {
+      "rel_id": "decide--decisive",
+      "target": "decisive",
+      "type": "word_family",
+      "weight": 70,
+      "target_gloss": "a. 果断的；决定性的；关键的",
+      "sense_scope": "decide 派生形容词 decisive；作「关键的」义时是“起决定作用的那一个”。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：decide → decisive。既可指人果断，也可指决定性因素（the decisive moment in the match）。"
+    },
+    {
+      "rel_id": "decide--decide to do",
+      "target": "decide to do",
+      "type": "collocation",
+      "weight": 92,
+      "target_gloss": "决定做某事",
+      "sense_scope": "固定搭配 decide to do sth，to 不能省；另有 decide on sth（就某事定下来）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：decide to do sth（决定做某事），如 She’s decided to take the job.；常见错误是漏掉 to。"
+    },
+    {
+      "rel_id": "decide--decide on",
+      "target": "decide on",
+      "type": "collocation",
+      "weight": 86,
+      "target_gloss": "决定；选定（就某事定下来）",
+      "sense_scope": "固定搭配 decide on sth/sb，指就某个具体对象或方案定下来。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：decide on a route（定下路线）、decide against something（决定不做/否决）；也可说 decide upon。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--decide_vs_determine",
+      "title": "decide / determine / choose 辨析",
+      "words": [
+        "decide",
+        "determine",
+        "choose"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "三个都是动词。decide 最通用；determine 强调「下定决心并坚持」；choose 强调「从若干个里挑一个」。",
+          "example": "I can’t decide what to do. / He was determined to break away. / Choose whichever you like."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "decide to do / decide on；be determined to do / determine that…；choose A over B / choose to do。",
+          "example": "We decided to go to the theatre. / Choose the cheaper option."
+        },
+        {
+          "title": "易错点",
+          "detail": "decide 后面不能直接跟动词原形；也不要把 decide on（就…定下来）和 decide（作决定）混用。",
+          "example": "× She decided leaving. √ She decided to leave. / We decided on the red one."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "decide",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

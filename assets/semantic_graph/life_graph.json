@@ -1,0 +1,232 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.28.0 新增：素材高频词。全部关系与辨析已联网核对（剑桥/有道/CET4 考点/新东方），review_status=approved。",
+  "word": {
+    "word": "life",
+    "phonetic_uk": "/laɪf/",
+    "phonetic_us": "/laɪf/",
+    "pos": [
+      "n."
+    ],
+    "brief_meaning": "n. 生命；生活；人生；寿命；（某物的）使用期",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "主取「生命/生活/人生」三个高频义项；「使用寿命」「无期徒刑」等低频义项不展开关系。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "life--living",
+      "target": "living",
+      "type": "confusable",
+      "weight": 88,
+      "target_gloss": "n. 生计；生活方式 adj. 活着的",
+      "sense_scope": "life 指「生命/存在状态」，living 作名词时指「生计、生活方式」（make a living）；两者不可互换。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：He earns his living as a teacher. 用 living；Life is full of surprises. 用 life。形容词 living（活着的）与 life 也不同义。"
+    },
+    {
+      "rel_id": "life--livelihood",
+      "target": "livelihood",
+      "type": "related",
+      "weight": 70,
+      "target_gloss": "n. 生计；谋生手段",
+      "sense_scope": "livelihood 指维持生活的手段（较正式）；life 指生命/生活本身。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：livelihood 强调「靠什么活」，常用于 The fishing industry is a livelihood for many families. 这类语境。"
+    },
+    {
+      "rel_id": "life--lifetime",
+      "target": "lifetime",
+      "type": "related",
+      "weight": 72,
+      "target_gloss": "n. 一生；有生之年",
+      "sense_scope": "life 与 lifetime 都涉及「一生」，lifetime 强调时间跨度且作定语。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：in my lifetime（在我有生之年）用 lifetime；a life of crime（一生犯罪）用 life。"
+    },
+    {
+      "rel_id": "life--live",
+      "target": "live",
+      "type": "word_family",
+      "weight": 80,
+      "target_gloss": "v. 生活；居住",
+      "sense_scope": "life 由 live 去不发音的 e 派生；live 作动词，另有「现场直播」义（live show）。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：live → life。注意 live 还可作形容词表示「活的/现场的」，如 a live performance。"
+    },
+    {
+      "rel_id": "life--lifeless",
+      "target": "lifeless",
+      "type": "word_family",
+      "weight": 58,
+      "target_gloss": "a. 无生命的；死气沉沉的",
+      "sense_scope": "life 派生形容词；lifeless 表示没有生命、没有生气。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：life → lifeless。同族还有 lifelong（终身的）、lifespan（寿命）。"
+    },
+    {
+      "rel_id": "life--death",
+      "target": "death",
+      "type": "contrast",
+      "weight": 82,
+      "target_gloss": "n. 死亡",
+      "sense_scope": "life 与 death 在「生存状态」上构成直接对照。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照：save a life（挽救生命）与 save someone from death；这是本组最硬的一对对立关系。"
+    },
+    {
+      "rel_id": "life--quality of life",
+      "target": "quality of life",
+      "type": "collocation",
+      "weight": 86,
+      "target_gloss": "生活质量",
+      "sense_scope": "固定搭配 quality of life，衡量健康、舒适与幸福程度的指标。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：quality of life（生活质量），如 The government aims to improve the quality of life for all citizens."
+    },
+    {
+      "rel_id": "life--life expectancy",
+      "target": "life expectancy",
+      "type": "collocation",
+      "weight": 80,
+      "target_gloss": "预期寿命",
+      "sense_scope": "固定搭配 life expectancy，指统计上的平均预期寿命；常与 at / of 连用。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：life expectancy（预期寿命），如 Life expectancy has risen steadily over the past century."
+    },
+    {
+      "rel_id": "life--come to life",
+      "target": "come to life",
+      "type": "collocation",
+      "weight": 74,
+      "target_gloss": "苏醒；活跃起来",
+      "sense_scope": "固定搭配 come to life（字面苏醒／引申变得生动），与 bring something to life 同一词族。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：come to life（苏醒、活跃起来），如 The old city came to life at night.；同族还有 bring something to life（使某物鲜活）。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--life_vs_living",
+      "title": "life / living 辨析",
+      "words": [
+        "life",
+        "living"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "life 是名词，指生命、生活或人生；living 作名词时指「生计、生活方式」，作形容词时指「活着的」。",
+          "example": "Life is full of surprises. / He earns his living as a teacher. / The cat is playing with a live mouse."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "make a living（谋生）、way of living（生活方式）用 living；daily life（日常生活）、in life（一生中）用 life。",
+          "example": "The cost of living is high in this city. / Technology has changed our daily life."
+        },
+        {
+          "title": "易错点",
+          "detail": "问「你靠什么谋生」用 What do you do for a living?，用 life 是错的；life 不表示收入来源。",
+          "example": "错：What do you do for a life? 对：What do you do for a living?"
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "life",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

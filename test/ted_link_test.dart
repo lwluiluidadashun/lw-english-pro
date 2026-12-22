@@ -162,9 +162,9 @@ v.m3u8
       expect(sheet, contains('TED 官方字幕'));
     });
 
-    test('版本双源升到 v2.24.0+40（正式版，走发布链路）', () {
-      expect(src('pubspec.yaml'), contains('version: 2.24.0+40'));
-      expect(src('lib/screens/settings_screen.dart'), contains('李武英语进阶 v2.24.0'));
+    test('版本双源升到 v2.35.0+51（测试包，不动线上）', () {
+      expect(src('pubspec.yaml'), contains('version: 2.35.0+51'));
+      expect(src('lib/screens/settings_screen.dart'), contains('李武英语进阶 v2.35.0'));
     });
   });
 }

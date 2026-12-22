@@ -1,0 +1,234 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.30.0 新增：素材高频词。关系与辨析已联网核对（剑桥/牛津学习者词典），review_status=approved。",
+  "word": {
+    "word": "move",
+    "phonetic_uk": "/muːv/",
+    "phonetic_us": "/muːv/",
+    "pos": [
+      "v.",
+      "n."
+    ],
+    "brief_meaning": "v. 移动；搬家；感动；进展 n. 行动；举措；棋步",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "以动词义「改变位置/搬家/推进」为主，兼取名词义「行动、举措」；物理学术语 motion 只在易混关系里点到。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "move--shift",
+      "target": "shift",
+      "type": "synonym",
+      "weight": 80,
+      "target_gloss": "v. 转移；转变 n. 转变；轮班",
+      "sense_scope": "move 与 shift 在「改变时间/主意/位置」的转移义上近义，牛津把 shift 列为 move 在该义项的同义词。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但搭配不同：move the meeting to Wednesday（改期/改地点）／shift the balance（改变平衡）；move on 是固定说法，不等于 shift。"
+    },
+    {
+      "rel_id": "move--action",
+      "target": "action",
+      "type": "related",
+      "weight": 78,
+      "target_gloss": "n. 行动；措施",
+      "sense_scope": "move 作名词时指「为达到目的而采取的行动」，牛津在新闻语境里收录了这一义项。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：action 是泛指的行动，move 特指「某一招、某一步棋」；They are waiting for the results of the opinion polls before deciding their next move."
+    },
+    {
+      "rel_id": "move--progress",
+      "target": "progress",
+      "type": "related",
+      "weight": 74,
+      "target_gloss": "n. 进展；前进 v. 取得进展",
+      "sense_scope": "move on / move ahead 在牛津里明确表示「取得进展」，与 progress 同义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：move on 是「继续推进、不再纠结」，progress 是「进展本身」；Time is moving on. / Things are not moving as fast as we hoped."
+    },
+    {
+      "rel_id": "move--transfer",
+      "target": "transfer",
+      "type": "related",
+      "weight": 72,
+      "target_gloss": "v./n. 调动；转移；转乘",
+      "sense_scope": "move somebody（把某人调岗/调动）与 transfer 在「人事或资金转移」义上近义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：I’m being moved to the New York office. 与 Investors can move money into foreign bonds 都属「转移」义，但主语不同。"
+    },
+    {
+      "rel_id": "move--stay",
+      "target": "stay",
+      "type": "contrast",
+      "weight": 70,
+      "target_gloss": "v. 停留；保持原位",
+      "sense_scope": "move（改变位置）与 stay（保持不动）构成这一组动作的直接对照。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照轴是「位置是否改变」：Don’t move—stay perfectly still.；注意 stay 也可表示「保持状态」，不只指人没动。"
+    },
+    {
+      "rel_id": "move--movement",
+      "target": "movement",
+      "type": "word_family",
+      "weight": 76,
+      "target_gloss": "n. 运动；移动；活动",
+      "sense_scope": "move 的名词派生；movement 强调「运动这一现象或活动」，比单次动作更宏观。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：move（动）→ movement（运动）。注意 the movement 常指社会思潮或某项运动，不是「一次移动动作」。"
+    },
+    {
+      "rel_id": "move--motion",
+      "target": "motion",
+      "type": "confusable",
+      "weight": 86,
+      "target_gloss": "n. 运动（物理）；动作；提议",
+      "sense_scope": "move 与 motion 易混：move 是「移动这个动作」，motion 是「运动这一物理现象」，且 motion 更正式。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：move a chair（挪动椅子）是一次动作；the motion of the planets 指天体运动这回事；in motion 才是「在运动中」。"
+    },
+    {
+      "rel_id": "move--move to",
+      "target": "move to",
+      "type": "collocation",
+      "weight": 90,
+      "target_gloss": "搬到；调到；移到",
+      "sense_scope": "固定搭配 move to（地点/岗位），常与 from 连用表示迁移起点。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：move to a new city（搬到新城市）、be moved to another department（被调岗）。"
+    },
+    {
+      "rel_id": "move--move on",
+      "target": "move on",
+      "type": "collocation",
+      "weight": 88,
+      "target_gloss": "继续前进；往下进行；不再纠结",
+      "sense_scope": "固定搭配 move on，可接宾语（把会议改到周三），牛津收录了 move on = make progress 这一义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：move on（事情推进下去／别再想了），如 The government has not moved on this issue."
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--move_vs_movement",
+      "title": "move / movement / motion 辨析",
+      "words": [
+        "move",
+        "movement",
+        "motion"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "move 主要是动词「移动、搬家、推进」，也可作名词「行动、棋步」；movement 和 motion 都是名词。",
+          "example": "She moved to Milan. / They are waiting to see his next move."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "move house / move on / move to；a movement in… 多用于市场、趋势；motion 多出现在物理或会议提议语境。",
+          "example": "We moved house last week. / There was a sharp movement in the market. / The motion was carried."
+        },
+        {
+          "title": "易错点",
+          "detail": "the movement 指「一场运动、某种思潮」，不是「一次移动这个动作」；要说一次移动得用 move 或 the movement of one’s arm。",
+          "example": "√ a youth movement（青年运动）  √ the movement of his hand（手的动作）"
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "move",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

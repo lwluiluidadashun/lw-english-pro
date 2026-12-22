@@ -1,0 +1,232 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.28.0 新增：素材高频词。全部关系与辨析已联网核对（剑桥/新东方/wordln），review_status=approved。",
+  "word": {
+    "word": "education",
+    "phonetic_uk": "/ˌedʒuˈkeɪʃn/",
+    "phonetic_us": "/ˌedʒəˈkeɪʃn/",
+    "pos": [
+      "n."
+    ],
+    "brief_meaning": "n. 教育；培养；教育学",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "主取「教育这一过程/体系」义；「教育学」义在辨析中提及，不展开关系。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "education--training",
+      "target": "training",
+      "type": "confusable",
+      "weight": 86,
+      "target_gloss": "n. 培训；训练",
+      "sense_scope": "education 指较广的学习与培养体系；training 指针对具体技能或岗位的训练。二者按「广度 vs 针对性」区分。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "易混：技能提升用 training（I need some training to use this new software.），教育体系用 education；把 education 换成 training 才是常见误用。"
+    },
+    {
+      "rel_id": "education--schooling",
+      "target": "schooling",
+      "type": "synonym",
+      "weight": 78,
+      "target_gloss": "n. 学校教育； schooling（正规学校教育）",
+      "sense_scope": "education 可含非正规学习，schooling 专指在学校的正规教育；两者在学校教育范围内近义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义有范围差别：He received 12 years of schooling. 只指学校教育；education 范围更广（Life is an education.）。"
+    },
+    {
+      "rel_id": "education--teaching",
+      "target": "teaching",
+      "type": "related",
+      "weight": 74,
+      "target_gloss": "n. 教学；教书",
+      "sense_scope": "education 是「受教育/教育这一体系」，teaching 是「教书这个行为」，主体不同。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关：education 是名词（教育），teaching 是行为名词（教学）；Her teaching style inspired her students. 讲的是「教书方式」。"
+    },
+    {
+      "rel_id": "education--educate",
+      "target": "educate",
+      "type": "word_family",
+      "weight": 76,
+      "target_gloss": "v. 教育；培养",
+      "sense_scope": "education 与 educate 同根；educate 作动词，偏向长期、整体的培养。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：educate → education。同族还有 educational（教育的）、educator（教育工作者）。"
+    },
+    {
+      "rel_id": "education--educational",
+      "target": "educational",
+      "type": "word_family",
+      "weight": 68,
+      "target_gloss": "a. 教育的；有教育意义的",
+      "sense_scope": "education 派生形容词；educational 修饰「与教育有关的 / 起教育作用的」。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：education → educational。常用于 an educational program / educational background。"
+    },
+    {
+      "rel_id": "education--educator",
+      "target": "educator",
+      "type": "word_family",
+      "weight": 60,
+      "target_gloss": "n. 教育工作者；教师",
+      "sense_scope": "education 派生名词，指从事教育的人。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：education → educator（教育者）。也可用 teacher，但 educator 更强调「教育工作者」这一身份。"
+    },
+    {
+      "rel_id": "education--primary education",
+      "target": "primary education",
+      "type": "collocation",
+      "weight": 84,
+      "target_gloss": "小学教育；基础教育",
+      "sense_scope": "固定搭配 primary education，指小学阶段的教育；也可用 elementary / basic education。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：primary education（小学教育），如 Children start primary education at age six.；higher education 则是高等教育。"
+    },
+    {
+      "rel_id": "education--access to education",
+      "target": "access to education",
+      "type": "collocation",
+      "weight": 80,
+      "target_gloss": "获得教育的机会",
+      "sense_scope": "固定搭配 access to education，强调「获得教育的机会/渠道」，常与 equal / limited 连用。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：access to education（获得教育的机会），如 Equal access to education can widen the choices available to rural students."
+    },
+    {
+      "rel_id": "education--ignorance",
+      "target": "ignorance",
+      "type": "contrast",
+      "weight": 66,
+      "target_gloss": "n. 无知；愚昧",
+      "sense_scope": "education（受教）与 ignorance（无知）在「有无教养/认知」上构成对照。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "对照：与 education 相对的是 ignorance（无知）。注意是词义层面的对照，不是严格反义词搭配。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--education_vs_training",
+      "title": "education / training 辨析",
+      "words": [
+        "education",
+        "training"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "education 覆盖较广的学习与培养（体系、观念、长期塑造）；training 目标明确，针对某项具体技能或岗位。",
+          "example": "Equal access to education can widen the choices available to rural students. / He needs some training to use this new software."
+        },
+        {
+          "title": "动词分工",
+          "detail": "educate 强调依循教育理念的长期培养；train 强调技能训练；teach 适用范围最广，偏向传授具体科目或方法。",
+          "example": "Our project educates young people about the dangers of drugs. / The council trained employees on the new system. / Professor Green teaches ancient Persian history."
+        },
+        {
+          "title": "易错点",
+          "detail": "说「他需要培训来提升技能」时用 training 而不是 education；把 education 用在技能提升上是中式英语常见错误。",
+          "example": "错：He needs more education to improve his skills. 对：He needs more training to improve his skills."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "education",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T12:00:00+08:00",
+  "note": "局部语义图内容索引：词 → 资产文件路径。运行时按词查表，加词 = 加一个 <word>_graph.json + 在这里加一行。",
+  "graphs": {
+    "effect": "assets/semantic_graph/effect_graph.json",
+    "movement": "assets/semantic_graph/movement_graph.json",
+    "education": "assets/semantic_graph/education_graph.json",
+    "life": "assets/semantic_graph/life_graph.json",
+    "focus": "assets/semantic_graph/focus_graph.json",
+    "study": "assets/semantic_graph/study_graph.json",
+    "learn": "assets/semantic_graph/learn_graph.json",
+    "move": "assets/semantic_graph/move_graph.json",
+    "health": "assets/semantic_graph/health_graph.json",
+    "energy": "assets/semantic_graph/energy_graph.json",
+    "decide": "assets/semantic_graph/decide_graph.json",
+    "pressure": "assets/semantic_graph/pressure_graph.json"
+  }
+}

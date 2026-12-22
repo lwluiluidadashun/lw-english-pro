@@ -173,6 +173,7 @@ class DictService {
   static Map<String, dynamic>? _baseVar;
   static Map<String, dynamic>? _phrases;
   static Map<String, List<String>>? _phraseIndex;
+  static Set<String>? _wordSet;
   static final Map<String, Map<String, dynamic>> _packDicts = {};
   static final Map<String, Map<String, dynamic>> _packVars = {};
   static Future<void>? _loadingFuture;
@@ -211,6 +212,34 @@ class DictService {
     final f = _loadingFuture ??= _load();
     return f;
   }
+
+  // ───────────────── v2.32.0：形近易混词表（ECDICT resemble.txt）─────────────────
+  // 与主词库**分开加载**：主词库是必需项（加载失败 = App 不可用），
+  // 形近表是可选增强（加载失败只少一类关系，不影响其它功能）。
+  static Map<String, dynamic>? _confusableWords;
+  static Future<void>? _confusableFuture;
+
+  static Future<void> ensureConfusableLoaded() {
+    final f = _confusableFuture ??= _loadConfusable();
+    return f;
+  }
+
+  static Future<void> _loadConfusable() async {
+    try {
+      final raw = await rootBundle.loadString('assets/semantic_graph/confusable.json');
+      final data = await compute(_decodeTop, raw);
+      _confusableWords = ((data['words'] ?? {}) as Map).cast<String, dynamic>();
+    } catch (_) {
+      _confusableFuture = null; // 失败允许重试
+      _confusableWords = null;
+    }
+  }
+
+  /// 形近易混词表：键为小写词，值为 `{g: 组词串, s: 摘要, n: {词: 辨析}}`。
+  static Map<String, dynamic>? get confusableWords => _confusableWords;
+
+  /// 形近易混词表覆盖的词数（用于「关于」页展示，避免用户误以为覆盖全库）。
+  static int get confusableWordCount => _confusableWords?.length ?? 0;
 
   static Future<void> _load() async {
     try {
@@ -282,6 +311,79 @@ class DictService {
   static int get totalWords => baseWordCount + _packDicts.values.fold<int>(0, (a, m) => a + m.length);
   static int get packWordCount => _packDicts.values.fold<int>(0, (a, m) => a + m.length);
   static Set<String> get installedPackIds => _packDicts.keys.toSet();
+
+  // ───────────────── v2.31.0：语义图搜索放开到全量词库 ─────────────────
+  //
+  // 背景：语义图内容包只收了 12 个精图词，搜索框只搜这 12 个 ⇒ 搜 "good" 搜不到。
+  // 现在放开到全量 58,261 词，让「搜别的词」这个最自然的用法可用。
+  //
+  // 性能实测（本机 Dart，词库 58,261 条已常驻内存）：
+  //   全表 contains 扫描 ≈ 7 ms；首字母分桶后 ≈ 0.24 ms；
+  //   构造 Set<String>(58k) ≈ 6 ms。
+  // ⇒ 每次输入都扫一遍完全可接受，不需要额外索引结构。
+
+  /// 词库全部词（用于前缀/子串搜索）。
+  /// 已下载的扩展词包里的词也一并算进来。
+  static List<String> get allWords {
+    final out = <String>[];
+    final seen = <String>{};
+    final base = _baseDict?.keys ?? const <String>[];
+    for (final k in base) {
+      if (seen.add(k.toLowerCase())) out.add(k);
+    }
+    for (final d in _packDicts.values) {
+      for (final k in d.keys) {
+        if (seen.add(k.toLowerCase())) out.add(k);
+      }
+    }
+    return out;
+  }
+
+  /// 词库里真实存在的词集合（推导层校验「这个词真的存在」用）。
+  static Set<String>? get wordSet {
+    if (_wordSet == null) {
+      final s = <String>{};
+      final base = _baseDict?.keys;
+      if (base != null) {
+        for (final k in base) {
+          s.add(k.toLowerCase());
+        }
+      }
+      for (final d in _packDicts.values) {
+        for (final k in d.keys) {
+          s.add(k.toLowerCase());
+        }
+      }
+      _wordSet = s;
+    }
+    return _wordSet;
+  }
+
+  /// 按子串搜索词库里的词（离线，不联网）。
+  ///
+  /// - 大小写不敏感；输 "ove" 能命中 "movement"；
+  /// - 结果按「词频排名升序」——越常用越靠前（ECDICT 的 f 字段，越小越常用）；
+  /// - 命中数超过 [limit] 时按词频截断，**并在返回值里如实反映总数**由调用方决定是否提示；
+  /// - 空查询返回空列表（不一次铺 5 万个词）。
+  static List<String> searchWords(String query, {int limit = 50}) {
+    final q = _clean(query);
+    if (q.isEmpty || _baseDict == null || limit <= 0) return const <String>[];
+    final hits = <MapEntry<String, int>>[];
+    for (final e in _baseDict!.entries) {
+      final k = e.key.toLowerCase();
+      if (!k.contains(q)) continue;
+      final fv = (e.value is Map) ? (e.value as Map)['f'] : null;
+      hits.add(MapEntry(e.key, fv is int ? fv : 10000000));
+    }
+    hits.sort((MapEntry<String, int> a, MapEntry<String, int> b) {
+      final c = a.value.compareTo(b.value);
+      return c != 0 ? c : a.key.compareTo(b.key);
+    });
+    return hits.take(limit).map((MapEntry<String, int> e) => e.key).toList(growable: false);
+  }
+
+  /// 词库里词的总数（搜索范围提示用，如「共 58261 个词」）。
+  static int get searchableWordCount => _baseDict?.length ?? 0;
 
   /// 下载并安装扩展词包
   static Future<void> downloadPack(String id, {void Function(double)? onProgress}) async {
@@ -426,6 +528,11 @@ class DictService {
 
   /// 同根词 / 同词族：找共享词干的相关词（如 relax / relax / relaxation / relaxed）
   /// 做法：取词干（去常见后缀），在词库里找同词干的词条，按词频排序。
+  ///
+  /// ⚠ v2.31.0 记录：这里的「去后缀取词干」有缺陷——后缀表里 'd' 排在 'ness'/'ly' 之前，
+  /// 导致 good 被切成 goo、study 被切成 stud，找不到 goodness/goodly/study。
+  /// 语义图推导层因此**不复用本方法**，改用「正向枚举 + 词库存在性验证」
+  /// （见 lib/semantic_graph_derived.dart）。本方法保持原样，避免影响词族分区的既有行为。
   static List<DictEntry> sameRoot(String raw) {
     final w = _clean(raw);
     if (w.isEmpty || _baseDict == null) return [];

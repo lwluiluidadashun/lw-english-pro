@@ -16,6 +16,16 @@ class OnlineDictResult {
   final OnlineDictStatus status;
   final List<OnlineExample> examples;
   final List<String> synonyms;
+  /// 反义词（v2.33.0 新增）。
+  ///
+  /// 来源：Free Dictionary API（dictionaryapi.dev），其数据源是 **Wiktionary（CC BY-SA 4.0）**。
+  /// 该 API 的 antonyms **与 synonyms 在同一次响应里**，因此新增反义词
+  /// **不增加任何网络请求、不增加 App 体积**。
+  ///
+  /// ⚠ 重要事实（实测，2026-12-21）：`meanings[i].antonyms` 的元素**形态不统一**——
+  /// 同一个 API 里既可能是字符串（`'hot'`），也可能是对象（`{'word': 'hot'}`）。
+  /// 解析必须兼容两种形态，否则会静默漏词或产出 `{word: hot}` 这种脏串。
+  final List<String> antonyms;
   final List<String> chineseMeanings; // 中文释义（部分源提供）
   final String? usPhonetic;
   final String? ukPhonetic;
@@ -26,6 +36,7 @@ class OnlineDictResult {
     this.status = OnlineDictStatus.ok,
     this.examples = const [],
     this.synonyms = const [],
+    this.antonyms = const [],
     this.chineseMeanings = const [],
     this.usPhonetic,
     this.ukPhonetic,
@@ -34,7 +45,10 @@ class OnlineDictResult {
   });
 
   bool get hasData =>
-      examples.isNotEmpty || synonyms.isNotEmpty || chineseMeanings.isNotEmpty;
+      examples.isNotEmpty ||
+      synonyms.isNotEmpty ||
+      antonyms.isNotEmpty ||
+      chineseMeanings.isNotEmpty;
 
   /// 用户可读的错误提示
   String get userMessage {
@@ -81,7 +95,33 @@ class OnlineDictService {
       primary = null;
     }
 
-    if (primary != null && primary.hasData) return primary;
+    if (primary != null && primary.hasData) {
+      // v2.33.0：有道只提供近义词/例句，**不提供反义词**（实测 API 响应里
+      // antonym/反义 出现次数为 0）；反义词只在 Free Dictionary 里。
+      // 有道命中时若仍不补拉 Free Dictionary，反义词就整个拿不到
+      // ⇒ 这里在「有道没给反义词」时补拉一次；失败不影响主结果。
+      if (primary.antonyms.isEmpty) {
+        try {
+          // _fetchFreeDict 内部已 try/catch，返回类型非空。
+          final extra = await _fetchFreeDict(w);
+          if (extra.antonyms.isNotEmpty) {
+            return OnlineDictResult(
+              status: primary.status,
+              examples: primary.examples,
+              synonyms: primary.synonyms,
+              antonyms: extra.antonyms,
+              chineseMeanings: primary.chineseMeanings,
+              usPhonetic: primary.usPhonetic ?? extra.usPhonetic,
+              ukPhonetic: primary.ukPhonetic ?? extra.ukPhonetic,
+              sourceName: '${primary.sourceName} + ${extra.sourceName}',
+            );
+          }
+        } catch (_) {
+          // 补拉失败就只用有道的结果，不报错
+        }
+      }
+      return primary;
+    }
 
     // 第二源：free-dictionary
     OnlineDictResult? secondary;
@@ -98,6 +138,7 @@ class OnlineDictService {
           status: secondary.status,
           examples: secondary.examples,
           synonyms: secondary.synonyms,
+          antonyms: secondary.antonyms,
           chineseMeanings: primary.chineseMeanings,
           usPhonetic: secondary.usPhonetic ?? primary.usPhonetic,
           ukPhonetic: secondary.ukPhonetic ?? primary.ukPhonetic,
@@ -205,7 +246,7 @@ class OnlineDictService {
               final items = l['i'];
               if (items is List) {
                 for (final it in items) {
-                  final s = '$it'.trim();
+                  final s = _wordOf(it);
                   if (s.isNotEmpty && !meanings.contains(s)) meanings.add(s);
                   if (meanings.length >= 6) break;
                 }
@@ -253,7 +294,7 @@ class OnlineDictService {
                   final items = l['i'];
                   if (items is List) {
                     for (final it in items) {
-                      final s = '$it'.trim();
+                      final s = _wordOf(it);
                       final label = pos.isEmpty ? s : '$pos. $s';
                       if (s.isNotEmpty && !syns.contains(label)) syns.add(label);
                       if (syns.length >= 8) break;
@@ -318,6 +359,7 @@ class OnlineDictService {
 
     final examples = <OnlineExample>[];
     final syns = <String>[];
+    final ants = <String>[];
     String? phonetic;
     for (final entry in data) {
       if (entry is! Map) continue;
@@ -332,8 +374,16 @@ class OnlineDictService {
         final synsRaw = mm['synonyms'];
         if (synsRaw is List) {
           for (final s in synsRaw) {
-            final t = '$s'.trim();
+            final t = _wordOf(s);
             if (t.isNotEmpty && !syns.contains(t) && syns.length < 10) syns.add(t);
+          }
+        }
+        // v2.33.0：反义词（与 synonyms 在同一次响应里，不额外发请求）
+        final antsRaw = mm['antonyms'];
+        if (antsRaw is List) {
+          for (final a in antsRaw) {
+            final t = _wordOf(a);
+            if (t.isNotEmpty && !ants.contains(t) && ants.length < 10) ants.add(t);
           }
         }
         final defs = mm['definitions'];
@@ -351,7 +401,7 @@ class OnlineDictService {
       }
     }
 
-    if (examples.isEmpty && syns.isEmpty) {
+    if (examples.isEmpty && syns.isEmpty && ants.isEmpty) {
       return const OnlineDictResult(
           status: OnlineDictStatus.notFound, sourceName: 'Free Dictionary');
     }
@@ -360,8 +410,21 @@ class OnlineDictService {
       status: OnlineDictStatus.ok,
       examples: examples,
       synonyms: syns,
+      antonyms: ants,
       usPhonetic: phonetic,
       sourceName: 'Free Dictionary（维基词典）',
     );
+  }
+
+  /// 从 Free Dictionary 的一个词条元素里取出单词文本。
+  ///
+  /// ⚠ 实测该 API 的 `synonyms` / `antonyms` **元素形态不统一**：
+  /// 同一接口里既可能是裸字符串（`'hot'`），也可能是对象（`{'word': 'hot'}`）。
+  /// 旧代码用 `'$s'.trim()` 只对字符串正确，遇到对象会产出 `{word: hot}` 这种脏串
+  /// 混进 chip 列表 ⇒ 这里统一兼容两种形态，**不允许脏串漏到界面上**。
+  static String _wordOf(dynamic item) {
+    if (item is String) return item.trim();
+    if (item is Map) return (item['word'] ?? '').toString().trim();
+    return '';
   }
 }

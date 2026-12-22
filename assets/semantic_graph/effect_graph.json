@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T10:00:00+08:00",
+  "note": "v2.28.0 核验稿：全部关系与辨析已联网核对（剑桥/牛津/merriam-webster/BBC），review_status=approved。",
+  "word": {
+    "word": "effect",
+    "phonetic_uk": "/ɪˈfekt/",
+    "phonetic_us": "/ɪˈfekt/",
+    "pos": [
+      "n.",
+      "v."
+    ],
+    "brief_meaning": "n. 结果；影响；效果；v. 实现；引起",
+    "tags": [
+      "高考",
+      "CET-4",
+      "CET-6",
+      "考研",
+      "TOEFL",
+      "IELTS"
+    ],
+    "sense_scope": "名词义：结果 / 效果 / 影响（高考高频）；动词义（实现、引起）仅在词条释义中列出，不展开关系。",
+    "review_status": "approved",
+    "manual_draft": false,
+    "reviewed_by": "local-review",
+    "reviewed_at": "2026-12-21",
+    "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+    "license": "自编草稿（随项目自用，不含第三方词典文本）"
+  },
+  "relations": [
+    {
+      "rel_id": "effect--result",
+      "target": "result",
+      "type": "synonym",
+      "weight": 82,
+      "target_gloss": "n. 结果；成绩",
+      "sense_scope": "effect 名词义「结果 / 效果」与 result 名词义「结果」；只在名词义上视为近义，不覆盖 effect 的动词义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "近义但语感不同：effect 偏「效果、影响」（常与 on 连用），result 偏「结果」（常与 of 连用），不能随意互换。"
+    },
+    {
+      "rel_id": "effect--influence",
+      "target": "influence",
+      "type": "related",
+      "weight": 86,
+      "target_gloss": "n. 影响；影响力 v. 影响",
+      "sense_scope": "effect 名词义「影响（作用于某对象）」与 influence 名词义「影响力 / 影响」；两者都指影响力，但 influence 更强调施影响的一方。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "相关而非近义：effect 侧重「作用的结果」，influence 侧重「施加影响的力量」；an effect on 与 an influence on 常可换，但 influence by 强调来源。"
+    },
+    {
+      "rel_id": "effect--cause",
+      "target": "cause",
+      "type": "contrast",
+      "weight": 74,
+      "target_gloss": "n. 原因；起因 v. 引起",
+      "sense_scope": "cause 与 effect 构成因果对照：cause 是原因端，effect 是结果端；只在这条因果链上对照，不作整体反义。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "因果对照不是反义词：cause 是原因、effect 是结果，两者常同句出现（cause and effect），不是互相否定的关系。"
+    },
+    {
+      "rel_id": "effect--effective",
+      "target": "effective",
+      "type": "word_family",
+      "weight": 70,
+      "target_gloss": "a. 有效的；有效果的",
+      "sense_scope": "effect 词根派生形容词；effective 的「有效」对应 effect 的「效果」，与名词本义「结果」不是同一层。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：名词 effect（效果）→ 形容词 effective（有效果的）；日常口语里 effective 远比名词常用。"
+    },
+    {
+      "rel_id": "effect--effectively",
+      "target": "effectively",
+      "type": "word_family",
+      "weight": 62,
+      "target_gloss": "adv. 有效地；实际上",
+      "sense_scope": "effect 词根派生副词；effectively 主义为「有效地」，另有「实际上 = in effect」的义项。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "同根派生：effect → effectively。注意 effectively 有「实际上」这一义项，容易被误读为「有效果地」。"
+    },
+    {
+      "rel_id": "effect--affect",
+      "target": "affect",
+      "type": "confusable",
+      "weight": 98,
+      "target_gloss": "v. 影响；使改变",
+      "sense_scope": "affect 作动词「影响」；effect 作名词「效果、影响」。词性分工是判别主依据。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "中国学生最高频错点：affect 是动词（影响），effect 是名词（效果）；a/The effect of…（…的效果）与 affect the…（影响…）不能互换。"
+    },
+    {
+      "rel_id": "effect--have an effect on",
+      "target": "have an effect on",
+      "type": "collocation",
+      "weight": 92,
+      "target_gloss": "对…有影响；对…起作用",
+      "sense_scope": "固定搭配 have an effect on sth／sb，后接受影响的对象；只用 effect 不用 affect。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：have an effect on（对…有影响）、have an effect on somebody。前置冠词时用 the effect of…（…的效果）。"
+    },
+    {
+      "rel_id": "effect--take effect",
+      "target": "take effect",
+      "type": "collocation",
+      "weight": 90,
+      "target_gloss": "生效；开始起作用",
+      "sense_scope": "固定搭配 take effect，指（药、规定、政策）开始起作用；不接宾语。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：take effect（生效），常见于 The new rules take effect next Monday.；同族还有 come into effect（开始生效）、be in effect（正在生效）。"
+    },
+    {
+      "rel_id": "effect--side effect",
+      "target": "side effect",
+      "type": "collocation",
+      "weight": 78,
+      "target_gloss": "副作用；附带影响",
+      "sense_scope": "固定搭配 side effect，指药物或某项措施带来的非预期（也可能中性）附带结果。",
+      "review_status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）",
+      "note": "固定搭配：side effect（副作用），如 Dizziness is a common side effect.；同族还有 adverse effect（不良影响）。"
+    }
+  ],
+  "distinctions": [
+    {
+      "id": "distinction--affect_vs_effect",
+      "title": "affect / effect 辨析",
+      "words": [
+        "affect",
+        "effect"
+      ],
+      "points": [
+        {
+          "title": "词性分工",
+          "detail": "affect 通常作及物动词，意为「影响」；effect 通常作名词，意为「效果、影响」。",
+          "example": "The new policy will affect many families. / The new policy had a positive effect on many families."
+        },
+        {
+          "title": "搭配差别",
+          "detail": "affect 直接接宾语，不接 on；effect 常构成 have an effect on / take effect / side effect。",
+          "example": "The medicine affected his sleep. / The medicine had an effect on his sleep. / The medicine took effect quickly."
+        },
+        {
+          "title": "易错点",
+          "detail": "冠词、形容词后面要用名词 effect；句子需要谓语动词时用 affect。",
+          "example": "错：The weather effects my mood. 对：The weather affects my mood. / 对：The weather has an effect on my mood."
+        }
+      ],
+      "status": "approved",
+      "manual_draft": false,
+      "reviewed_by": "local-review",
+      "reviewed_at": "2026-12-21",
+      "source": "自编草稿（2026-12-21）；核验依据：本地离线词库 ECDICT(MIT) + 联网核对剑桥/牛津学习者/merriam-webster 词条（2026-12-21，只用于判断关系是否成立，不搬释义原文）",
+      "license": "自编草稿（随项目自用，不含第三方词典文本）"
+    }
+  ],
+  "ui_hint": {
+    "layout": "fixed_center_ring",
+    "default_center": "effect",
+    "max_nodes": 12,
+    "show_pending_badge": true,
+    "pending_badge_text": "待核验",
+    "legend": {
+      "synonym": {
+        "label": "近义",
+        "color": "blue"
+      },
+      "related": {
+        "label": "相关",
+        "color": "grey"
+      },
+      "contrast": {
+        "label": "对照",
+        "color": "purple"
+      },
+      "word_family": {
+        "label": "词族",
+        "color": "green"
+      },
+      "confusable": {
+        "label": "易混",
+        "color": "red"
+      },
+      "collocation": {
+        "label": "搭配",
+        "color": "orange"
+      }
+    }
+  }
+}

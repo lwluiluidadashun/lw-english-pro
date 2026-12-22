@@ -28,9 +28,9 @@ void main() {
       expect(expectedModelBytes('large-v2'), 3094623691);
     });
 
-    test('档位清单含 7 档（含 base-q8 量化）且都有展示文案', () {
+    test('选择列表含 4 档（含 base-q8 量化）且都有展示文案', () {
       final names = allWhisperModels();
-      expect(names.length, 7);
+      expect(names.length, 4);
       expect(names, contains('base-q8'));
       for (final n in names) {
         expect(whisperModelLabel(n).isNotEmpty, true);

@@ -34,6 +34,30 @@ void main() {
       expect(groups[2].words, ['good news', 'good quality']);
     });
 
+    test('v2.33.0：四组齐全 → 固定顺序 同义词→反义词→同根词→常用搭配', () {
+      final groups = buildWordFamily(
+        synonyms: ['excellent'],
+        antonyms: ['bad'],
+        sameRoot: ['goodness'],
+        phrases: ['good news'],
+      );
+      expect(groups.map((g) => g.label).toList(),
+          ['同义词', '反义词', '同根词', '常用搭配']);
+    });
+
+    test('v2.33.0：每组都标注来源（在线 / 在线·维基词典 / 离线）', () {
+      final groups = buildWordFamily(
+        synonyms: ['excellent'],
+        antonyms: ['bad'],
+        sameRoot: ['goodness'],
+        phrases: ['good news'],
+      );
+      expect(groups[0].sourceNote, '在线');
+      expect(groups[1].sourceNote, contains('维基词典'));
+      expect(groups[2].sourceNote, '离线');
+      expect(groups[3].sourceNote, '离线');
+    });
+
     test('空组自动剔除，不展示空标题', () {
       final groups = buildWordFamily(
         synonyms: ['fine'],
