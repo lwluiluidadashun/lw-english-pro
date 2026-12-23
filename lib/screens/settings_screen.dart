@@ -597,10 +597,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _header('关于', cs),
           const SizedBox(height: 6),
           Text(
-            '李武英语进阶 v2.35.0\n'
+            '李武英语进阶 v2.42.0\n'
             '离线优先 · 在线增强（BYOK）\n'
             '离线词典：ECDICT 富词库（约 ${DictService.ready ? DictService.baseWordCount : 58261} 主词条 + 887 常用短语，MIT 许可）\n'
             '形近易混：1,293 组 / 3,505 词（ECDICT 形近词表，MIT 许可；只收组内至少两词在词库的组）\n'
+            '搭配频率：16,498 条搭配的使用频率（wordfreq 数据 CC BY-SA 4.0；只用于排序，不进释义）\n'
             '在线能力：链接下载视频 / AI 句解（在线+离线导入）/ 在线例句（有道+维基双源接力，带中文翻译）/ 扩展词包下载 / 在线词典源',
             style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, height: 1.7),
           ),

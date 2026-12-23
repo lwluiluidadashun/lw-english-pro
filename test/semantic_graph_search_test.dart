@@ -164,8 +164,8 @@ void main() {
 
   group('⑦ 版本双源', () {
     test('pubspec 与界面版本一致，且升到 v2.33.0', () {
-      expect(src('pubspec.yaml'), contains('version: 2.35.0+51'));
-      expect(src('lib/screens/settings_screen.dart'), contains('李武英语进阶 v2.35.0'));
+      expect(src('pubspec.yaml'), contains('version: 2.42.0+58'));
+      expect(src('lib/screens/settings_screen.dart'), contains('李武英语进阶 v2.42.0'));
     });
   });
 }

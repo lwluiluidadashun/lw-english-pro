@@ -198,7 +198,22 @@ void main() {
     });
 
     test('词条弹窗把在线反义词喂给词族分区', () {
-      expect(sheet, contains('antonyms: _online?.antonyms'));
+      // v2.41.0：反义词先按词频降序排序成 onlineAntonyms，再喂给词族分区。
+      // 护栏钉「接线链路」不钉字面量写法：数据源必须仍是 _online?.antonyms，
+      // 且必须作为 antonyms 参数传进 buildWordFamily。
+      expect(sheet, contains('_online?.antonyms'));
+      expect(sheet, contains('antonyms: onlineAntonyms'));
+    });
+
+    test('v2.41.0：反义词组按词频降序后才限量取前 N（口径与语义图一致）', () {
+      // 排序必须在「限量取前 8」之前发生，否则 good 排不进弹窗，
+      // 而语义图里却看得到 ⇒ 同一屏两套口径。
+      final sortIdx = sheet.indexOf('onlineAntonyms');
+      final familyIdx = sheet.indexOf('buildWordFamily(');
+      expect(sortIdx, greaterThan(-1), reason: '必须存在词频排序步骤');
+      expect(familyIdx, greaterThan(sortIdx),
+          reason: '排序必须在 buildWordFamily 之前（限量取前 8 之前）');
+      expect(sheet, contains('DictService.frequencyRank'));
     });
 
     test('词族分区渲染反义词组', () {

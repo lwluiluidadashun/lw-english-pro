@@ -181,7 +181,7 @@ void main() {
       expect(pubspec, contains('assets/semantic_graph/'));
       expect(pubspec, isNot(contains('graphview')));
       expect(pubspec, isNot(contains('flutter_graph_view')));
-      expect(pubspec, contains('version: 2.35.0+51'));
+      expect(pubspec, contains('version: 2.42.0+58'));
       expect(File('assets/semantic_graph/LICENSES.md').existsSync(), true);
       expect(File('assets/semantic_graph/index.json').existsSync(), true);
     });
@@ -210,13 +210,17 @@ void main() {
       expect(view, contains('onTapUp'));
       expect(view, contains('onLongPressStart'));
       expect(view, contains('kSemanticGraphRelationColors'));
-      // v2.34.0 配色提亮：新亮色六色齐全、旧暗色一个不许回退（反向断言，避免第二份色值账）。
-      for (final hex in <String>['0xFF3B82F6', '0xFF64748B', '0xFF8B5CF6', '0xFF16A34A', '0xFFEF4444', '0xFFEA580C']) {
-        expect(view, contains(hex), reason: '缺少提亮后的关系配色 $hex');
+      // v2.42.0 欧路明亮配色：浅底+深字+饱和连线三套齐全，旧实心红橙不许回退。
+      for (final hex in <String>['0xFF3B82F6', '0xFF94A3B8', '0xFFA855F7', '0xFF22C55E', '0xFFE11D48', '0xFFF59E0B',
+        '0xFFDBEAFE', '0xFFF1F5F9', '0xFFF3E8FF', '0xFFDCFCE7', '0xFFFFE4E6', '0xFFFEF3C7',
+        '0xFF1D4ED8', '0xFF475569', '0xFF7E22CE', '0xFF15803D', '0xFF9D174D', '0xFF92400E']) {
+        expect(view, contains(hex), reason: '缺少欧路明亮配色 $hex');
       }
-      for (final oldHex in <String>['0xFF2E6F95', '0xFF6B7280', '0xFF7B4FB5', '0xFF2E8B57', '0xFFD64545', '0xFFC97A12']) {
-        expect(view, isNot(contains(oldHex)), reason: '旧暗色 $oldHex 又回退了');
+      for (final oldHex in <String>['0xFF64748B', '0xFF8B5CF6', '0xFF16A34A', '0xFFEF4444', '0xFFEA580C']) {
+        expect(view, isNot(contains(oldHex)), reason: '旧实心色 $oldHex 又回退了');
       }
+      expect(view, contains('kSemanticGraphNodeFills'));
+      expect(view, contains('kSemanticGraphNodeInks'));
       // v2.34.0 按压立体反馈：节点按下画阴影+下移，Stateful + shouldRepaint 带 pressedKey。
       expect(view, contains('StatefulWidget'));
       expect(view, contains('onTapDown'));
@@ -270,10 +274,11 @@ void main() {
       expect(sheet, contains('返回 '));
       expect(sheet, contains('样例'));
       expect(sheet, contains('_semanticGraphSection(cs)'));
-      // 超上限截断必须显式展示「还有 N 条未展示」，不静默丢弃
+      // 超上限截断必须显式展示「还有 N 条未展示」，不静默丢弃（v2.42.0 收口到共享按钮）
       expect(sheet, contains('slice.hiddenCount'));
-      expect(sheet, contains('还有 '));
-      expect(sheet, contains('条未展示'));
+      expect(sheet, contains('SemanticRelationsButton('));
+      expect(src('lib/widgets/semantic_graph_view.dart'), contains('还有 '));
+      expect(src('lib/widgets/semantic_graph_view.dart'), contains('条未展示'));
       // 顺序对齐原型：释义→词族→常用短语→局部语义图（含辨析入口）→语境→按钮
       final graphAt = sheet.indexOf('..._semanticGraphSection(cs),');
       final familyAt = sheet.indexOf('..._wordFamilySection(cs),');
@@ -326,6 +331,72 @@ void main() {
       final derived = src('lib/semantic_graph_derived.dart');
       expect(derived, contains('glosses: phraseGlosses'), reason: 'buildDerivedSemanticGraph 必须透传');
       expect(derived, contains("glosses[key]?.trim()"), reason: '派生层必须用释义写 targetGloss');
+    });
+
+    test('v2.38.0：两个入口都在出图后异步补入在线反义词，且有切词竞态护栏', () {
+      final preview = src('lib/widgets/semantic_graph_preview.dart');
+      final sheet = src('lib/widgets/word_sheet.dart');
+      for (final f in <String>[preview, sheet]) {
+        expect(f, contains('antonymsForGraph('), reason: '必须调用在线反义词轻量拉取');
+        expect(f, contains('mergeOnlineAntonyms('), reason: '必须把反义词合并进图');
+        expect(f, contains('_attachOnlineAntonyms('), reason: '必须有异步补入方法');
+        expect(f, contains('hasOnlineRelations(graph)'), reason: '说明区须按在线来源切换文案');
+      }
+      // 竞态护栏：切词后旧词结果不得覆盖新图
+      expect(preview, contains('_currentWord != word'));
+      expect(sheet, contains('_graphWord != word'));
+      // 只拉 Free Dictionary（有道不提供反义词），带会话缓存
+      final online = src('lib/online_dict.dart');
+      expect(online, contains('_graphAntonymCache'));
+      expect(online, contains('_fetchAntonymsOnly'));
+      // 说明文案须含 CC BY-SA 署名
+      expect(preview, contains('CC BY-SA 4.0'));
+      expect(sheet, contains('CC BY-SA 4.0'));
+    });
+
+    test('v2.39.0：两处入口都有「＋ 查看全部」按钮，且推导图保留全量关系', () {
+      final preview = src('lib/widgets/semantic_graph_preview.dart');
+      final sheet = src('lib/widgets/word_sheet.dart');
+      for (final f in <String>[preview, sheet]) {
+        expect(f, contains('showSemanticRelationsSheet('), reason: '必须接上查看全部面板');
+        expect(f, contains('SemanticRelationsButton('), reason: '两处入口共用同一份立体按钮');
+        expect(f, contains('keepAllRelations: true'), reason: '推导图必须保留全量关系');
+        expect(f, contains('slice.hiddenCount'), reason: '按钮仍按截断数出现');
+      }
+      final view = src('lib/widgets/semantic_graph_view.dart');
+      expect(view, contains('＋ 查看全部'), reason: '死提示要升级为可点按钮');
+      expect(view, contains(r'还有 ${widget.hidden} 条未展示'), reason: '不静默丢弃的明示口径保留');
+      expect(view, contains('class SemanticRelationsButton extends StatefulWidget'));
+      expect(view, contains('onTapDown'), reason: '立体按钮要有按压反馈');
+      expect(view, contains('blurRadius: 0'), reason: '实色底边做立体感');
+      for (final f in <String>[src('lib/widgets/semantic_graph_preview.dart'), src('lib/widgets/word_sheet.dart')]) {
+        expect(f, isNot(contains('icon: const Icon(Icons.add')), reason: '文本已有＋，不再叠加双加号');
+      }
+      expect(view, contains('Future<void> showSemanticRelationsSheet('));
+      expect(view, contains('ListView.builder'), reason: '全量列表要可滚动');
+      expect(view, contains('kSemanticRelationTypes'), reason: '按类型分组');
+      expect(view, contains('Navigator.pop(sheetContext)'), reason: '点条目先关面板再跳详情');
+      expect(view, contains('onTapRelation(r)'), reason: '点击行为复用图上节点回调');
+      final derived = src('lib/semantic_graph_derived.dart');
+      expect(derived, contains('keepAllRelations'));
+      expect(derived, contains('aWords.compareTo(bWords)'), reason: '短搭配优先');
+    });
+
+    test('v2.40.0：在线反义词按词频优先，两处入口都要把词频回调传进去', () {
+      final preview = src('lib/widgets/semantic_graph_preview.dart');
+      final sheet = src('lib/widgets/word_sheet.dart');
+      for (final f in <String>[preview, sheet]) {
+        expect(f, contains('frequencyRank: DictService.frequencyRank'),
+            reason: '必须按词频取前 N 个，否则字母序会把 good 挤出图');
+      }
+      final online = src('lib/semantic_graph_online.dart');
+      expect(online, contains('typedef WordFrequencyRank'), reason: '纯函数层用回调注入词频');
+      expect(online, contains('frequencyRank(a)'), reason: '排序必须真的用词频');
+      expect(online, contains('if (ra == null) return 1;'),
+          reason: '无词频的词排后面，不臆造数值');
+      final dict = src('lib/dict.dart');
+      expect(dict, contains('static int? frequencyRank('), reason: '词典层要提供词频查询口');
+      expect(dict, contains("e['f']"), reason: '词频取自 ECDICT 的 f 字段');
     });
   });
 }

@@ -173,6 +173,12 @@ class DictService {
   static Map<String, dynamic>? _baseVar;
   static Map<String, dynamic>? _phrases;
   static Map<String, List<String>>? _phraseIndex;
+  /// v2.41.0：搭配（短语）使用频率表：短语 → zipf 频率×100（越大越常用）。
+  ///
+  /// 为什么不用 ECDICT 的 f 字段：主词库 DICT 有 f（词频排名），
+  /// 但**短语表 PH 的 f 全部是 10000000**（实测 887/887 一致）⇒ 短语本身无词频。
+  /// 本表由构建期用 wordfreq 3.1.1 对 16498 条搭配算出（zipf 值 100% 有值）。
+  static Map<String, int>? _phraseFreq;
   static Set<String>? _wordSet;
   static final Map<String, Map<String, dynamic>> _packDicts = {};
   static final Map<String, Map<String, dynamic>> _packVars = {};
@@ -248,12 +254,36 @@ class DictService {
       _baseDict = ((data['DICT'] ?? {}) as Map).cast<String, dynamic>();
       _baseVar = ((data['VAR'] ?? {}) as Map).cast<String, dynamic>();
       _phrases = ((data['PH'] ?? {}) as Map).cast<String, dynamic>();
+      // v2.37.0：并入 open-learner-dict 的精选短语/搭配（CC BY-SA 4.0，独立包）。
+      // 增量并入：旧 887 条原样保留；同键以新数据（人工审校、释义更准）覆盖。
+      // 异常隔离：新包损坏/缺失时主词库照常可用，只是少了这批短语。
+      try {
+        final extraRaw = await rootBundle.loadString('assets/semantic_graph/collocations.json');
+        final extra = jsonDecode(extraRaw) as Map<String, dynamic>;
+        extra.forEach((String k, dynamic v) {
+          if (v is Map) _phrases![k] = v.cast<String, dynamic>();
+        });
+      } catch (_) {
+        // 新增短语包不可用时静默降级到原有 887 条，不阻断主词库加载。
+      }
       _phraseIndex = {};
       for (final k in _phrases!.keys) {
         for (final w in k.toLowerCase().split(RegExp(r'\s+'))) {
           final list = _phraseIndex!.putIfAbsent(w, () => []);
           if (!list.contains(k)) list.add(k);
         }
+      }
+      // v2.41.0：搭配使用频率表（构建期用 wordfreq 算好）。
+      // 缺失/损坏 ⇒ 静默降级为「无频率」，排序退回旧口径（不臆造数值、不阻断加载）。
+      try {
+        final freqRaw = await rootBundle.loadString('assets/semantic_graph/phrase_freq.json');
+        final freqMap = jsonDecode(freqRaw) as Map<String, dynamic>;
+        _phraseFreq = <String, int>{
+          for (final e in freqMap.entries)
+            if (e.value is int) e.key.toLowerCase(): e.value as int,
+        };
+      } catch (_) {
+        _phraseFreq = null;
       }
       await _loadLocalPacks();
     } catch (e) {
@@ -380,6 +410,22 @@ class DictService {
       return c != 0 ? c : a.key.compareTo(b.key);
     });
     return hits.take(limit).map((MapEntry<String, int> e) => e.key).toList(growable: false);
+  }
+
+  /// v2.40.0：查一个词的「词频排名」（ECDICT 的 f 字段，越小越常用）。
+  ///
+  /// - 词条不存在、或该词条没有 f 字段 ⇒ 返回 null（**不臆造数值**）；
+  /// - 调用方据此按常用度排序（如在线反义词取前 N 个时让高频词优先）。
+  /// - 词库未加载时同样返回 null，调用方需能处理「无词频」的降级路径。
+  static int? frequencyRank(String raw) {
+    final w = _clean(raw);
+    if (w.isEmpty || _baseDict == null) return null;
+    final e = _baseDict![w];
+    if (e is Map) {
+      final fv = e['f'];
+      if (fv is int) return fv;
+    }
+    return null;
   }
 
   /// 词库里词的总数（搜索范围提示用，如「共 58261 个词」）。
@@ -511,6 +557,15 @@ class DictService {
   }
 
   /// 包含该词的常用短语（内置短语库）
+  ///
+  /// v2.41.0：排序口径由「字母序」改为「**使用频率降序**」——
+  /// 大哥要求「词组搭配最好排序为使用频率高的固定搭配在前，频率低的在后」。
+  /// 旧口径下 `time` 的搭配前几名是 `about time / any time / big time / buy time…`
+  /// （字母序靠前但都是低频搭配），真正高频的 `in time / on time` 排在 i/o 位，
+  /// 在 11 节点上限里被截掉——这正是 v2.39.0「短搭配优先」也没解决的问题
+  /// （短 ≠ 高频：`a convenient time` 也只有 2 词）。
+  /// 现在按 wordfreq 的 zipf 频率排（构建期算好，见 _phraseFreq）。
+  /// 无频率数据的搭配排到有频率之后（不臆造数值），同频率按字母序保证稳定。
   static List<DictEntry> relatedPhrases(String raw) {
     final w = _clean(raw);
     final idx = _phraseIndex;
@@ -522,8 +577,36 @@ class DictService {
       final e = ph[k];
       if (e is Map) out.add(DictEntry.fromMap(k, e));
     }
-    out.sort((a, b) => a.word.compareTo(b.word));
+    out.sort((a, b) => _compareByPhraseFrequency(a.word, b.word));
     return out;
+  }
+
+  /// v2.41.0：查一个搭配的使用频率（zipf×100，越大越常用）；无此搭配返回 null。
+  ///
+  /// - 词频表缺失（资产损坏）或该搭配不在表内 ⇒ 返回 null（**不臆造数值**）；
+  /// - 调用方据此把「有频率的」排在前面。
+  static int? phraseFrequency(String raw) {
+    final w = raw.trim().toLowerCase();
+    if (w.isEmpty) return null;
+    return _phraseFreq?[w];
+  }
+
+  /// v2.41.0：按搭配使用频率比较（降序）。
+  ///
+  /// - 双方都有频率 ⇒ 频率高的在前；
+  /// - 只有一方有频率 ⇒ 有频率的在前（不把未知当成 0 去比，避免臆造）；
+  /// - 双方都无频率 ⇒ 字母序（保证结果稳定可预期）。
+  static int _compareByPhraseFrequency(String a, String b) {
+    final fa = _phraseFreq?[a.trim().toLowerCase()];
+    final fb = _phraseFreq?[b.trim().toLowerCase()];
+    if (fa != null && fb != null) {
+      final c = fb.compareTo(fa);
+      if (c != 0) return c;
+      return a.toLowerCase().compareTo(b.toLowerCase());
+    }
+    if (fa != null) return -1;
+    if (fb != null) return 1;
+    return a.toLowerCase().compareTo(b.toLowerCase());
   }
 
   /// 同根词 / 同词族：找共享词干的相关词（如 relax / relax / relaxation / relaxed）

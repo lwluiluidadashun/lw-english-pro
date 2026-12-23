@@ -232,17 +232,57 @@ List<SemanticRelation> deriveDerivationalRelations({
   return out;
 }
 
+/// 搭配使用频率查询回调：返回该搭配的使用频率（越大越常用）；无数据返回 null。
+///
+/// 故意用回调而不是直接 import 词典层：本文件保持「纯 Dart、无 Flutter 依赖」，
+/// 便于单测直接注入假频率（见 test/semantic_graph_derived_test.dart）。
+typedef PhraseFrequency = int? Function(String phrase);
+
 /// 由短语库生成搭配关系。短语名整体作为一个节点（如 "good at"）。
+///
+/// v2.39.0：搭配按「词数升序 → 同词数按字母序」再赋权。原先按短语库原始顺序
+/// （近似字母序）给 70/69/68…，导致 time 图前 6 个搭配位被
+/// `a convenient time / a matter of time / a time bomb / a waste of time…`
+/// 这些长搭配占满，真正高频的 `in time / on time`（2 词）排在 i/o 位被截掉。
+/// 改短词优先后，常用短搭配先上图；长搭配仍在全量关系里，可从「查看全部」看到。
+///
+/// ⚠ v2.41.0 修正（大哥 2026-12-23：「词组搭配最好排序为使用频率高的固定搭配在前，
+/// 频率低的在后」）：**「短」不等于「高频」**——`a convenient time` 也是 2 词，
+/// 但实测频率只有 4.15，而 `in time` 是 6.25、`on time` 是 6.20。
+/// 短词优先只是碰巧让 in time/on time 靠前，排序口径仍然是错的。
+/// 现在改为按**使用频率降序**（数据源：构建期用 wordfreq 3.1.1 算好的搭配词频表，
+/// zipf 值 16498 条 100% 有值），无频率的排到有频率之后（不臆造数值），
+/// 同频率再按词数升序、字母序保证结果稳定。
 List<SemanticRelation> deriveCollocationRelations({
   required String word,
   required List<String> phrases,
   Map<String, String> glosses = const <String, String>{},
   int maxRelations = 12,
+  PhraseFrequency? phraseFrequency,
 }) {
   if (maxRelations <= 0) return const <SemanticRelation>[];
   final out = <SemanticRelation>[];
   final seen = <String>{};
-  for (final raw in phrases) {
+  final ordered = List<String>.from(phrases)
+    ..sort((String a, String b) {
+      // v2.41.0：频率优先（降序）；无频率的排在有频率之后。
+      final fa = phraseFrequency?.call(a.trim().toLowerCase());
+      final fb = phraseFrequency?.call(b.trim().toLowerCase());
+      if (fa != null && fb != null) {
+        final c = fb.compareTo(fa);
+        if (c != 0) return c;
+      } else if (fa != null) {
+        return -1;
+      } else if (fb != null) {
+        return 1;
+      }
+      // 同频或都无频率：词数升序 → 字母序（保证稳定可预期）。
+      final aWords = a.trim().split(RegExp(r'\s+')).length;
+      final bWords = b.trim().split(RegExp(r'\s+')).length;
+      if (aWords != bWords) return aWords.compareTo(bWords);
+      return a.toLowerCase().compareTo(b.toLowerCase());
+    });
+  for (final raw in ordered) {
     final p = raw.trim();
     if (p.isEmpty) continue;
     final key = p.toLowerCase();
@@ -250,11 +290,14 @@ List<SemanticRelation> deriveCollocationRelations({
     // v2.35.0：短语库 DictEntry.translation（如 first person→第一人称）此前被丢，
     // 弹窗只剩抽象 note 看不懂。这里把释义带进 targetGloss，弹窗已有显示逻辑会渲染。
     final gloss = glosses[key]?.trim() ?? '';
+    // v2.39.0：全量模式下短语可能上百条，权重不得跌破 kSemanticRelationMinWeight
+    // （原先 70 - out.length 在 time 这种 130+ 短语的词上会变成负数）。
+    final weight = 70 - out.length;
     out.add(_derivedRelation(
       word: word,
       target: p,
       type: 'collocation',
-      weight: 70 - out.length,
+      weight: weight < kSemanticRelationMinWeight ? kSemanticRelationMinWeight : weight,
       gloss: gloss.isEmpty ? '常用搭配' : gloss,
       note: '词典短语库收录的常用搭配',
       ordinal: out.length,
@@ -383,6 +426,16 @@ SemanticGraph? buildDerivedSemanticGraph({
   ConfusableGroup? confusable,
   Set<String>? allowedSameRootWords,
   int maxNodes = kSemanticGraphMaxNodes,
+
+  /// v2.39.0：true＝保留**全量**关系给「查看全部」面板；中心图仍按
+  /// [maxNodes] 由展示层 `sliceRelationsForDisplay` 截断。默认 false 保持旧行为
+  /// （CLI 校验器/既有测试不受影响）。
+  bool keepAllRelations = false,
+
+  /// v2.41.0：搭配使用频率查询回调（越大越常用）。
+  /// 传入后搭配按频率降序赋权 ⇒ 高频固定搭配优先进中心图。
+  /// 不传则退回 v2.39.0 的「词数升序 → 字母序」口径（向后兼容）。
+  PhraseFrequency? phraseFrequency,
 }) {
   final w = word.trim();
   if (w.isEmpty) return null;
@@ -390,42 +443,51 @@ SemanticGraph? buildDerivedSemanticGraph({
   final budget = maxNodes > 0 ? maxNodes - 1 : 0;
   if (budget <= 0) return null;
 
+  // 全量模式放宽推导层自身的条数上限；真正的显示上限交给展示层。
+  // 用足够大的有限值而非 double 无限，避免任何下游 .take() 语义失灵。
+  final int relLimit = keepAllRelations ? 100000 : budget;
+
   final rels = <SemanticRelation>[
     ...deriveWordFamilyRelations(
       word: w,
       exchange: exchange,
       allowedWords: allowedSameRootWords,
-      maxRelations: budget,
+      maxRelations: relLimit,
     ),
     ...deriveDerivationalRelations(
       word: w,
       allowedWords: allowedSameRootWords ?? const <String>{},
-      maxRelations: budget,
+      maxRelations: relLimit,
     ),
     ...deriveSameRootRelations(
       word: w,
       sameRootWords: sameRootWords,
       allowedWords: allowedSameRootWords,
-      maxRelations: budget,
+      maxRelations: relLimit,
     ),
     ...deriveConfusableRelations(
       word: w,
       group: confusable,
       allowedWords: allowedSameRootWords,
-      maxRelations: budget,
+      maxRelations: relLimit,
     ),
     ...deriveCollocationRelations(
       word: w,
       phrases: phrases,
       glosses: phraseGlosses,
-      maxRelations: budget,
+      maxRelations: relLimit,
+      phraseFrequency: phraseFrequency,
     ),
   ];
 
-  // 按权重排序后截断到节点预算（同权按加入顺序稳定）。
+  // 按权重排序（同权按加入顺序稳定）。
+  // v2.39.0：全量模式下不在这里截断——把第 12 条之后的关系留给「查看全部」面板；
+  // 中心图仍由展示层 sliceRelationsForDisplay 按 maxNodes 截，环形布局不变。
   final sorted = List<SemanticRelation>.from(rels)
     ..sort((SemanticRelation a, SemanticRelation b) => b.weight.compareTo(a.weight));
-  final visible = sorted.take(budget).toList(growable: false);
+  final visible = keepAllRelations
+      ? List<SemanticRelation>.unmodifiable(sorted)
+      : sorted.take(budget).toList(growable: false);
 
   // 中文释义取第一行（词库 t 字段是多行，首行通常是主释义）。
   final brief = translation.trim().split('\n').first.trim();
@@ -518,10 +580,19 @@ List<GraphWordHit> searchGraphWords({
     }
   }
 
-  // 精图在前，其余按字典序稳定排序（词频信息在调用方侧另行补充）。
+  // 排序优先级（v2.36.0）：
+  // ① 精确匹配（word == query）置顶——搜 time 第一项必须是 time 本身，
+  //    否则会被 airtime/bedtime 等字母序靠前的复合词淹没，甚至被 limit 截断；
+  // ② 精图词优先（内容更全）；③ 其余按字典序稳定排序。
+  // 注意：只置顶精确词，不剔除任何复合词——搜到大量相关词正是搜索能力的体现。
   hits.sort((GraphWordHit a, GraphWordHit b) {
+    final String alw = a.word.toLowerCase();
+    final String blw = b.word.toLowerCase();
+    final bool aExact = alw == q;
+    final bool bExact = blw == q;
+    if (aExact != bExact) return aExact ? -1 : 1;
     if (a.isCurated != b.isCurated) return a.isCurated ? -1 : 1;
-    return a.word.toLowerCase().compareTo(b.word.toLowerCase());
+    return alw.compareTo(blw);
   });
 
   return hits.take(limit).toList(growable: false);

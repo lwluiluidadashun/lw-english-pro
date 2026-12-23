@@ -9,6 +9,7 @@ import '../online_dict.dart';
 import '../online_tts.dart';
 import '../semantic_graph.dart';
 import '../semantic_graph_derived.dart';
+import '../semantic_graph_online.dart';
 import '../tts_service.dart';
 import '../word_family.dart';
 import 'dict_sources_sheet.dart';
@@ -124,6 +125,7 @@ class _WordSheetState extends State<_WordSheet> {
             _semanticGraphError = '「$target」暂无内容：既不在精图收录范围，词典里也推不出关系';
           }
         });
+        if (derived != null) _attachOnlineAntonyms(target, derived);
         return;
       }
       final raw = await rootBundle.loadString(entry.assetPath);
@@ -140,6 +142,7 @@ class _WordSheetState extends State<_WordSheet> {
           _semanticGraphError = '本地样例数据损坏：${parsed.issues.first}';
         }
       });
+      if (parsed.ok) _attachOnlineAntonyms(target, parsed.graph!);
     } catch (_) {
       if (mounted) setState(() => _semanticGraphError = '本地样例数据损坏（无法读取 $kSemanticGraphIndexAsset）');
     }
@@ -271,6 +274,8 @@ class _WordSheetState extends State<_WordSheet> {
       // v2.29.0：记录当前展示的是哪个词的图（未收录词初始为空，点 chip 后切换）
       _graphWord = graph != null ? w : '';
     });
+    // v2.38.0：联网补入在线反义词（失败静默降级）
+    if (graph != null) _attachOnlineAntonyms(w, graph);
   }
 
   /// v2.31.0：词典推导图（纯离线）。
@@ -294,7 +299,27 @@ class _WordSheetState extends State<_WordSheet> {
       },
       confusable: confusableGroupFrom(DictService.confusableWords, entry.word),
       allowedSameRootWords: wordSet,
+      // v2.39.0：保留全量关系，「查看全部」面板才能列出被中心图截断的那些搭配。
+      keepAllRelations: true,
+      // v2.41.0：按搭配使用频率降序赋权 ⇒ 高频固定搭配优先进中心图。
+      phraseFrequency: DictService.phraseFrequency,
     );
+  }
+
+  /// v2.38.0：联网成功后异步补入在线反义词（紫色对照节点）。
+  /// 断网/限流/未收录返回空 ⇒ 静默保留离线图；切词竞态用 _graphWord 校验。
+  Future<void> _attachOnlineAntonyms(String word, SemanticGraph base) async {
+    final antonyms = await OnlineDictService.antonymsForGraph(word);
+    if (antonyms.isEmpty) return;
+    if (!mounted || _graphWord != word) return;
+    if (identical(_semanticGraph, base)) {
+      // v2.40.0：按词频排名取前 N 个，让高频反义词（如 bad→good）优先上图。
+      setState(() => _semanticGraph = mergeOnlineAntonyms(
+            base,
+            antonyms: antonyms,
+            frequencyRank: DictService.frequencyRank,
+          ));
+    }
   }
 
   Future<void> _addWord() async {
@@ -391,10 +416,28 @@ class _WordSheetState extends State<_WordSheet> {
   /// 形近词不在这里展示——它在局部语义图里已是红色「易混」节点且带辨析句，
   /// 同一屏给两处相同内容属冗余。
   /// 空则返回空列表（分区不显示）。
+  ///
+  /// v2.41.0：反义词组按**词频降序**后再限量取前 8（原来直接按数据源字母序取前 8）。
+  /// 口径必须与语义图一致——语义图 v2.40.0 起按词频取前 3（good 排第 2），
+  /// 这里若仍按字母序取前 8，弹窗里会看不到 good、语义图里却看得到，同一屏两套口径。
   List<Widget> _wordFamilySection(ColorScheme cs) {
+    final onlineAntonyms = List<String>.from(_online?.antonyms ?? const <String>[])
+      ..sort((String a, String b) {
+        final fa = DictService.frequencyRank(a);
+        final fb = DictService.frequencyRank(b);
+        if (fa != null && fb != null) {
+          final c = fa.compareTo(fb);
+          if (c != 0) return c;
+        } else if (fa != null) {
+          return -1;
+        } else if (fb != null) {
+          return 1;
+        }
+        return a.toLowerCase().compareTo(b.toLowerCase());
+      });
     final groups = buildWordFamily(
       synonyms: _online?.synonyms ?? const [],
-      antonyms: _online?.antonyms ?? const [],
+      antonyms: onlineAntonyms,
       sameRoot: _sameRoot.map((e) => e.word),
       phrases: _phrases.map((e) => e.word),
     );
@@ -732,26 +775,30 @@ class _WordSheetState extends State<_WordSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
-              _semanticGraphDerived
+              (_semanticGraphDerived
                   ? '词典推导图：关系由本地离线词库原文确定性推导（词形变化／派生词／常用搭配／形近易混），'
-                      '只含词典直接写着的关系，不含近义·相关·对照（离线词库无可靠字段，不臆造）；'
+                      '只含词典直接写着的关系，离线部分不含近义·相关·对照（离线词库无可靠字段，不臆造）；'
                       '未经人工逐条核验。单击节点看词条或搭配说明。'
                   : '单击节点看词条或搭配说明；长按节点弹出辨析；点空白回中心。'
-                      '内容为自编并已人工核验，不代表权威词典结论。',
+                      '内容为自编并已人工核验，不代表权威词典结论。')
+                  + (hasOnlineRelations(graph)
+                      ? '\n紫色对照（反义）节点来自在线维基词典（CC BY-SA 4.0），联网获取、未经人工核验。'
+                      : ''),
               style: TextStyle(fontSize: 10.5, height: 1.5, color: cs.onSurfaceVariant),
             ),
           ),
+          // v2.39.0：死提示升级为可点按钮；v2.42.0 改共享立体按钮（一处样式两处用）。
           if (slice.hiddenCount > 0)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF4DC),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                '还有 ${slice.hiddenCount} 条未展示（超出上限 ${graph.uiHint.maxNodes} 节点时按权重截断并明示，不静默丢弃）',
-                style: const TextStyle(fontSize: 11, height: 1.45, color: Color(0xFF8A5A00)),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SemanticRelationsButton(
+                total: graph.relations.length,
+                hidden: slice.hiddenCount,
+                onPressed: () => showSemanticRelationsSheet(
+                  context,
+                  graph: graph,
+                  onTapRelation: _onTapSemanticRelation,
+                ),
               ),
             ),
         ],

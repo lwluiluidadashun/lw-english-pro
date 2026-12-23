@@ -6,22 +6,45 @@ import 'package:material_ui/material_ui.dart';
 
 import '../semantic_graph.dart';
 
-// 按拍板配色：synonym 蓝 / related 灰 / contrast 紫（虚线）/ word_family 绿 / confusable 红 / collocation 橙。
-// v2.34.0：整体提亮一档（原 700–800 档偏暗），保持节点白字可读；图例共用本常量，自动同步。
+// v2.42.0：参考欧路词典明亮配色，节点改「浅底 + 深字 + 饱和连线/边框」：
+// 易混 = 浅玫红（0xFFFFE4E6 / 0xFF9D174D / 0xFFE11D48）、
+// 搭配 = 浅琥珀（0xFFFEF3C7 / 0xFF92400E / 0xFFF59E0B）——
+// 色相 + 明度双重反差，一眼可分；中心圆保持饱和蓝作视觉焦点。
+// 三套调色板与图例/节点共用，不产生第二份色值账；深字也解决了浅底上白字对比不足的问题。
 const Map<String, Color> kSemanticGraphRelationColors = <String, Color>{
   'synonym': Color(0xFF3B82F6),
-  'related': Color(0xFF64748B),
-  'contrast': Color(0xFF8B5CF6),
-  'word_family': Color(0xFF16A34A),
-  'confusable': Color(0xFFEF4444),
-  'collocation': Color(0xFFEA580C),
+  'related': Color(0xFF94A3B8),
+  'contrast': Color(0xFFA855F7),
+  'word_family': Color(0xFF22C55E),
+  'confusable': Color(0xFFE11D48),
+  'collocation': Color(0xFFF59E0B),
 };
-const Color kSemanticGraphCenterColor = Color(0xFF3B82F6);
+const Map<String, Color> kSemanticGraphNodeFills = <String, Color>{
+  'synonym': Color(0xFFDBEAFE),
+  'related': Color(0xFFF1F5F9),
+  'contrast': Color(0xFFF3E8FF),
+  'word_family': Color(0xFFDCFCE7),
+  'confusable': Color(0xFFFFE4E6),
+  'collocation': Color(0xFFFEF3C7),
+};
+const Map<String, Color> kSemanticGraphNodeInks = <String, Color>{
+  'synonym': Color(0xFF1D4ED8),
+  'related': Color(0xFF475569),
+  'contrast': Color(0xFF7E22CE),
+  'word_family': Color(0xFF15803D),
+  'confusable': Color(0xFF9D174D),
+  'collocation': Color(0xFF92400E),
+};
+const Color kSemanticGraphCenterColor = Color(0xFF2563EB);
 const Color kSemanticGraphPendingDotColor = Color(0xFFFFC857);
 const Color kSemanticGraphPendingTextColor = Color(0xFF8A5A00);
 
 Color semanticRelationColor(String type) =>
-    kSemanticGraphRelationColors[type] ?? const Color(0xFF64748B);
+    kSemanticGraphRelationColors[type] ?? const Color(0xFF94A3B8);
+Color semanticNodeFill(String type) =>
+    kSemanticGraphNodeFills[type] ?? const Color(0xFFF1F5F9);
+Color semanticNodeInk(String type) =>
+    kSemanticGraphNodeInks[type] ?? const Color(0xFF475569);
 
 class SemanticGraphView extends StatefulWidget {
   const SemanticGraphView({
@@ -170,9 +193,13 @@ class SemanticGraphLegend extends StatelessWidget {
             )
           else
             Container(
-              width: 9,
-              height: 9,
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: semanticNodeFill(type),
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(color: color, width: 1.4),
+              ),
             ),
           const SizedBox(width: 5),
           Flexible(
@@ -240,13 +267,21 @@ class _SemanticGraphPainter extends CustomPainter {
           Paint()..color = Colors.black.withValues(alpha: 0.22),
         );
       }
-      canvas.drawRRect(rr, Paint()..color = semanticRelationColor(box.relation.type));
+      final type = box.relation.type;
+      canvas.drawRRect(rr, Paint()..color = semanticNodeFill(type));
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..color = semanticRelationColor(type)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3,
+      );
 
       _paintCenteredText(
         canvas,
         box.relation.target,
         TextStyle(
-          color: Colors.white,
+          color: semanticNodeInk(type),
           fontSize: 12,
           fontWeight: FontWeight.w600,
           height: 1.1,
@@ -256,9 +291,9 @@ class _SemanticGraphPainter extends CustomPainter {
       );
       _paintCenteredText(
         canvas,
-        semanticRelationLabel(box.relation.type),
+        semanticRelationLabel(type),
         TextStyle(
-          color: Colors.white.withValues(alpha: 0.88),
+          color: semanticNodeInk(type).withValues(alpha: 0.78),
           fontSize: 9.5,
           height: 1.1,
         ),
@@ -366,6 +401,198 @@ class _Pill extends StatelessWidget {
       child: Text(text, style: TextStyle(fontSize: 11, color: foreground)),
     );
   }
+}
+
+/// v2.42.0：语义图「＋ 查看全部」立体按钮（预览页与词条弹窗共用一份样式）。
+///
+/// 欧路明亮蓝白基调 + 3px 实色底边（blurRadius=0 的硬阴影）做立体感；
+/// 按下时底边收起、内容下移，给真实「按下去」反馈。
+/// 文本自带一个「＋」，不再叠加 Icon(Icons.add)（v2.39 起出现双加号）。
+class SemanticRelationsButton extends StatefulWidget {
+  const SemanticRelationsButton({
+    super.key,
+    required this.total,
+    required this.hidden,
+    required this.onPressed,
+  });
+
+  final int total;
+  final int hidden;
+  final VoidCallback onPressed;
+
+  @override
+  State<SemanticRelationsButton> createState() => _SemanticRelationsButtonState();
+}
+
+class _SemanticRelationsButtonState extends State<SemanticRelationsButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF1D4ED8);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 90),
+      decoration: BoxDecoration(
+        color: _down ? const Color(0xFFE8F1FF) : const Color(0xFFF8FBFF),
+        borderRadius: BorderRadius.circular(12),
+        border: const Border.fromBorderSide(BorderSide(color: Color(0xFF93C5FD), width: 1.2)),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: const Color(0xFF2563EB),
+            offset: _down ? Offset.zero : const Offset(0, 3),
+            blurRadius: 0,
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: widget.onPressed,
+          onTapDown: (_) => setState(() => _down = true),
+          onTapUp: (_) => setState(() => _down = false),
+          onTapCancel: () => setState(() => _down = false),
+          child: AnimatedPadding(
+            duration: const Duration(milliseconds: 90),
+            padding: EdgeInsets.fromLTRB(12, _down ? 12 : 10, 10, _down ? 8 : 10),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '＋ 查看全部 ${widget.total} 条（还有 ${widget.hidden} 条未展示）',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ink),
+                  ),
+                ),
+                const Icon(Icons.chevron_right, size: 17, color: ink),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// v2.39.0：语义图「＋ 查看全部」面板。
+///
+/// 中心图最多画 11 条（kSemanticGraphMaxNodes−1），超出的关系不再只给一行
+/// 「还有 N 条未展示」的死提示——这里按关系类型分组列出**全部**关系，每条可点
+/// 看详情（搭配走搭配弹窗，单词走词条弹窗），与图上节点点击行为一致。
+///
+/// 只读、不联网、不改图；[onTapRelation] 由调用方注入，避免本文件耦合词条页。
+Future<void> showSemanticRelationsSheet(
+  BuildContext context, {
+  required SemanticGraph graph,
+  required ValueChanged<SemanticRelation> onTapRelation,
+}) {
+  final cs = Theme.of(context).colorScheme;
+  final grouped = <String, List<SemanticRelation>>{};
+  for (final r in graph.relations) {
+    grouped.putIfAbsent(r.type, () => <SemanticRelation>[]).add(r);
+  }
+  // 已知类型按菜单顺序，未知类型追加在后，保证一条不丢。
+  final types = <String>[
+    for (final t in kSemanticRelationTypes) if (grouped.containsKey(t)) t,
+    for (final t in grouped.keys) if (!kSemanticRelationTypes.contains(t)) t,
+  ];
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (BuildContext sheetContext) {
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.78),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
+                child: Text(
+                  '${graph.word.word} · 全部 ${graph.relations.length} 条关系',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: cs.onSurface),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                child: Text(
+                  '中心图只画前 11 条；这里按类型列出全部，点任意一条看详情。',
+                  style: TextStyle(fontSize: 11, height: 1.4, color: cs.onSurfaceVariant),
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+                  itemCount: types.length,
+                  itemBuilder: (BuildContext listContext, int groupIndex) {
+                    final type = types[groupIndex];
+                    final list = grouped[type]!;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 8, 6, 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: semanticRelationColor(type),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${semanticRelationLabel(type)} · ${list.length} 条',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                        for (final r in list)
+                          ListTile(
+                            dense: true,
+                            visualDensity: VisualDensity.compact,
+                            leading: Container(
+                              width: 4,
+                              height: 20,
+                              decoration: BoxDecoration(
+                                color: semanticRelationColor(r.type),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            title: Text(
+                              r.target,
+                              style: TextStyle(fontSize: 14, color: cs.onSurface),
+                            ),
+                            subtitle: Text(
+                              r.targetGloss.isNotEmpty ? r.targetGloss : r.note,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                            ),
+                            trailing: Icon(Icons.chevron_right, size: 16, color: cs.outline),
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              onTapRelation(r);
+                            },
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// 搭配节点详情：只展示 JSON 自带说明（target_gloss / note / sense_scope / 来源），不联网查词。

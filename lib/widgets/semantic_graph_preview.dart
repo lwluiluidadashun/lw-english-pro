@@ -16,8 +16,10 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../dict.dart' show DictEntry, DictService;
+import '../online_dict.dart' show OnlineDictService;
 import '../semantic_graph.dart';
 import '../semantic_graph_derived.dart';
+import '../semantic_graph_online.dart';
 import 'semantic_graph_view.dart';
 import 'word_distinction_sheet.dart';
 import 'word_sheet.dart';
@@ -130,6 +132,24 @@ class _SemanticGraphPreviewState extends State<_SemanticGraphPreview> {
       _isDerived = isDerived;
       _loading = false;
     });
+    // v2.38.0：联网成功后异步补入在线反义词（紫色对照节点）。
+    // 断网/限流/未收录返回空 ⇒ 静默保留离线图；切词竞态用 _currentWord 校验。
+    if (graph != null && current != null) _attachOnlineAntonyms(current, graph);
+  }
+
+  /// 拉在线反义词并合并进当前图。失败与切词竞态一律不改动已展示的图。
+  Future<void> _attachOnlineAntonyms(String word, SemanticGraph base) async {
+    final antonyms = await OnlineDictService.antonymsForGraph(word);
+    if (antonyms.isEmpty) return;
+    if (!mounted || _currentWord != word) return;
+    if (identical(_graph, base)) {
+      // v2.40.0：按词频排名取前 N 个，让高频反义词（如 bad→good）优先上图。
+      setState(() => _graph = mergeOnlineAntonyms(
+            base,
+            antonyms: antonyms,
+            frequencyRank: DictService.frequencyRank,
+          ));
+    }
   }
 
   /// v2.31.0：词典推导图（纯离线，不联网、不接 AI）。
@@ -168,6 +188,10 @@ class _SemanticGraphPreviewState extends State<_SemanticGraphPreview> {
       phraseGlosses: phraseGlosses,
       confusable: confusableGroupFrom(DictService.confusableWords, entry.word),
       allowedSameRootWords: wordSet,
+      // v2.39.0：保留全量关系，「查看全部」面板才能列出被中心图截断的那些搭配。
+      keepAllRelations: true,
+      // v2.41.0：按搭配使用频率降序赋权 ⇒ 高频固定搭配优先进中心图。
+      phraseFrequency: DictService.phraseFrequency,
     );
   }
 
@@ -479,26 +503,30 @@ class _SemanticGraphPreviewState extends State<_SemanticGraphPreview> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
-              _isDerived
+              '${_isDerived
                   ? '词典推导图：关系由本地离线词库原文确定性推导（词形变化／派生词／常用搭配／形近易混），'
-                      '只含词典直接写着的关系，不含近义·相关·对照（离线词库无可靠字段，不臆造）；'
+                      '只含词典直接写着的关系，离线部分不含近义·相关·对照（离线词库无可靠字段，不臆造）；'
                       '未经人工逐条核验，不代表权威词典结论。'
                   : '本图与词条弹窗里的「局部语义图」区是同一份数据、同一套画法；'
-                      '内容为自编并已人工核验，不代表权威词典结论。',
+                      '内容为自编并已人工核验，不代表权威词典结论。'}'
+              '${hasOnlineRelations(graph)
+                  ? '\n紫色对照（反义）节点来自在线维基词典（CC BY-SA 4.0），联网获取、未经人工核验。'
+                  : ''}',
               style: TextStyle(fontSize: 10.5, height: 1.5, color: cs.onSurfaceVariant),
             ),
           ),
+          // v2.39.0：死提示升级为可点按钮；v2.42.0 改共享立体按钮（一处样式两处用）。
           if (slice.hiddenCount > 0)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF4DC),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                '还有 ${slice.hiddenCount} 条未展示（超出上限 ${graph.uiHint.maxNodes} 节点时按权重截断并明示，不静默丢弃）',
-                style: const TextStyle(fontSize: 11, height: 1.45, color: Color(0xFF8A5A00)),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SemanticRelationsButton(
+                total: graph.relations.length,
+                hidden: slice.hiddenCount,
+                onPressed: () => showSemanticRelationsSheet(
+                  context,
+                  graph: graph,
+                  onTapRelation: _onTapRelation,
+                ),
               ),
             ),
         ],

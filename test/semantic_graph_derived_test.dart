@@ -301,9 +301,12 @@ void main() {
         curated: const <String>{'going'},
       );
       expect(result, isNotEmpty);
-      // 精图词优先
-      expect(result.first.isCurated, isTrue);
-      expect(result.first.word, 'going');
+      // v2.36.0：精确词优先于精图词——搜 go 第一项必须是 go 本身
+      expect(result.first.word, 'go');
+      expect(result.first.isCurated, isFalse);
+      // 精确词之后，精图词优先于普通词
+      expect(result[1].isCurated, isTrue);
+      expect(result[1].word, 'going');
       // 普通词也在结果里
       expect(result.any((GraphWordHit h) => h.word == 'good'), isTrue);
       expect(result.any((GraphWordHit h) => h.word == 'goodness'), isTrue);
@@ -339,6 +342,38 @@ void main() {
         curated: const <String>{},
       );
       expect(result.map((GraphWordHit h) => h.word).first, 'go');
+    });
+
+    test('v2.36.0 精确词置顶：搜 time 第一项是 time，复合词保留但不淹没精确词', () {
+      // 复刻截图场景：字母序里 airtime/bedtime 排在 time 前面，且总数超过 limit。
+      final dictWords = <String>[
+        'airtime', 'all-time', 'anytime', 'bedtime', 'centimenter',
+        'daytime', 'lifetime', 'nighttime', 'sometime', 'time',
+        'timetable', 'timer', 'times',
+      ];
+      final result = searchGraphWords(
+        query: 'time',
+        graphWords: const <String>[],
+        dictWords: dictWords,
+        curated: const <String>{},
+        limit: 8, // 只取前 8 个，验证精确词不会被截断掉
+      );
+      expect(result.first.word, 'time', reason: '精确词必须置顶，不被字母序靠前的复合词淹没');
+      expect(result.length, 8);
+      // 其余复合词仍保留（搜索能力），只是排在精确词之后；
+      // 字母序靠前的复合词在截断范围内，必须仍在结果里。
+      expect(result.any((GraphWordHit h) => h.word == 'airtime'), isTrue);
+      expect(result.any((GraphWordHit h) => h.word == 'bedtime'), isTrue);
+    });
+
+    test('v2.36.0 精确词置顶大小写不敏感：搜 TIME 仍把 time 排第一', () {
+      final result = searchGraphWords(
+        query: 'TIME',
+        graphWords: const <String>[],
+        dictWords: const <String>['airtime', 'bedtime', 'time', 'timetable'],
+        curated: const <String>{},
+      );
+      expect(result.first.word, 'time');
     });
 
     test('结果条数受上限约束（不无限渲染）', () {
@@ -601,6 +636,71 @@ void main() {
       final dict = src('lib/dict.dart');
       expect(dict.contains('ensureConfusableLoaded'), isTrue);
       expect(dict.contains('assets/semantic_graph/confusable.json'), isTrue);
+    });
+  });
+
+  group('⑥ v2.39.0：短搭配优先上图 + 全量关系可查', () {
+    test('搭配按词数升序赋权：in time / on time 排在长搭配之前', () {
+      final rels = deriveCollocationRelations(
+        word: 'time',
+        phrases: const <String>[
+          'a convenient time',
+          'a matter of time',
+          'a time bomb',
+          'a waste of time',
+          'all the time',
+          'on time',
+          'in time',
+        ],
+        maxRelations: 7,
+      );
+      final targets = rels.map((SemanticRelation r) => r.target).toList();
+      expect(targets.first, 'in time', reason: '2 词高频搭配必须排第一');
+      expect(targets[1], 'on time');
+      // 长搭配没有丢，只是排到后面，仍可从「查看全部」看到。
+      expect(targets, containsAll(<String>['a convenient time', 'all the time']));
+      for (var i = 1; i < rels.length; i++) {
+        expect(rels[i].weight, lessThanOrEqualTo(rels[i - 1].weight));
+      }
+    });
+
+    test('keepAllRelations：图对象保留全量关系，显示上限仍交给展示层', () {
+      final phrases = <String>[for (var i = 0; i < 40; i++) 'time phrase $i'];
+      final graph = buildDerivedSemanticGraph(
+        word: 'time',
+        phonetic: '',
+        translation: '时间',
+        tags: const <String>[],
+        exchange: '',
+        phrases: phrases,
+        keepAllRelations: true,
+      )!;
+      expect(graph.relations.length, 40, reason: '全量模式不得在构建层截断');
+      expect(graph.uiHint.maxNodes, kSemanticGraphMaxNodes, reason: '显示上限不变');
+      final slice = sliceRelationsForDisplay(graph.relations, maxNodes: graph.uiHint.maxNodes);
+      expect(slice.visible.length, kSemanticGraphMaxNodes - 1);
+      expect(slice.hiddenCount, 40 - (kSemanticGraphMaxNodes - 1));
+      // 默认行为不变：CLI 校验器/既有调用仍拿到 11 条。
+      final old = buildDerivedSemanticGraph(
+        word: 'time',
+        phonetic: '',
+        translation: '',
+        phrases: phrases,
+      )!;
+      expect(old.relations.length, kSemanticGraphMaxNodes - 1);
+    });
+
+    test('全量搭配权重不低于下限（130+ 短语不出现负权）', () {
+      final phrases = <String>[for (var i = 0; i < 130; i++) 'time phrase $i'];
+      final rels = deriveCollocationRelations(
+        word: 'time',
+        phrases: phrases,
+        maxRelations: 100000,
+      );
+      expect(rels.length, 130);
+      for (final SemanticRelation r in rels) {
+        expect(r.weight, greaterThanOrEqualTo(kSemanticRelationMinWeight));
+      }
     });
   });
 }

@@ -139,3 +139,46 @@ v2.31.0 初稿时，推导通道的 `license` 字段写的是「词典推导（�
 9. **口径变更须同步四处**：本文件、`lib/semantic_graph_derived.dart` 的 `kDerivedLicense`、
    `test/semantic_graph_derived_test.dart` 的断言、`assets/THIRD_PARTY_NOTICES.md`；
    只改一处＝口径漂移。
+
+---
+
+## 精选短语 / 搭配包 `collocations.json`（v2.37.0 新增）
+
+- **来源项目**：[open-learner-dict](https://github.com/greypapl/open-learner-dict)（v1.1.0）
+- **作者**：greypapl / open-learner-dict contributors
+- **许可**：**CC BY-SA 4.0**（署名 + 相同方式共享，允许商用）
+  - 许可原文：https://creativecommons.org/licenses/by-sa/4.0/legalcode
+  - 本项目随包声明：`assets/THIRD_PARTY_NOTICES.md`
+- **取用范围**：release `open-learner-dict-1.1.0-csv.zip` 中的 `csv/phrases.csv`（13,153 条）
+  与 `csv/collocations.csv`（5,016 条）；SHA256
+  `1efb25009ff238eb7d7a3415768c3d186c1fc2cd38e4e2dbd30956cc7c0baedd`（与上游 SHA256SUMS.txt 逐位一致）
+- **加工**：护栏过滤（2–6 词、成分词在常用词库、释义无专业领域标记）后 16,264 条，
+  转成 `{短语: {t: 中文释义, type, src}}` 结构；中文释义来自该项目原文，未改写
+- **相同方式共享声明**：本 `collocations.json` 及其衍生内容以 CC BY-SA 4.0 提供；
+  本应用其余资源与代码不受此条款约束
+- **使用方式**：完全离线、只读，不联网、不向作者发送任何数据
+
+---
+
+## 搭配使用频率表 `phrase_freq.json`（v2.41.0 新增）
+
+- **来源**：[wordfreq](https://github.com/rspeer/wordfreq) v3.1.1，作者 Robyn Speer
+- **许可**：代码 Apache-2.0（本应用不含其代码）；**数据文件 CC BY-SA 4.0**
+  - 许可原文：https://creativecommons.org/licenses/by-sa/4.0/legalcode
+  - 随包声明：`assets/THIRD_PARTY_NOTICES.md`
+- **取用范围**：构建期用 `zipf_frequency(phrase, 'en')` 对全部 16,498 条搭配取值
+  （legacy 887 + 精选包 16,264，去重后并集），实测 **100% 有值、无 0 值条目**；
+  乘 100 取整落盘为 `{短语: 频率}`，**不随包携带 wordfreq 原始数据文件**
+- **用途**：仅用于**排序口径**——语义图「常用搭配」节点按频率降序赋权
+  （使用频率高的固定搭配在前），以及词条弹窗「常用短语」列表排序。
+  **不进入任何用户可见的释义文本**
+- **为何不能用 ECDICT 的 f 字段**：主词库 DICT 有 f（词频排名），
+  但**短语表 PH 的 f 全部是 10000000**（实测 887/887 一致）⇒ 短语本身无词频，必须另取源
+- **上游语料署名**（wordfreq 上游 README 明列）：
+  Google Books Ngram Viewer（附链接 http://books.google.com/ngrams）、
+  SUBTLEX 词频表（署名 Brysbaert 等）、OPUS OpenSubtitles 2018（署名 OpenSubtitles）、
+  Wikipedia / Leeds Internet Corpus / ParaCrawl
+- **相同方式共享声明**：本 `phrase_freq.json` 及其衍生内容以 CC BY-SA 4.0 提供；
+  本应用其余资源与代码不受此条款约束
+- **口径同步点**（改口径须四处同步）：本文件、`assets/THIRD_PARTY_NOTICES.md`、
+  `lib/dict.dart` 的 `_phraseFreq` 注释、`test/semantic_graph_freq_test.dart` 的资产断言

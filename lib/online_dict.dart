@@ -11,6 +11,19 @@ enum OnlineDictStatus {
   error, // 其他错误
 }
 
+/// v2.41.0：Free Dictionary 解析层的**收集上限**（同义词与反义词共用）。
+///
+/// ⚠ 为什么从 10 放大到 64（实测根因，2026-12-23）：
+/// Free Dictionary 对 bad 返回 26 个反义词、**按字母序**排列，good 排第 11。
+/// 旧的 10 条上限在**下游按词频排序之前**就把 good 砍掉了——
+/// v2.40.0 只改了 `cleanOnlineAntonyms` 的排序口径，解析层没动，
+/// 于是「good 仍然进不了图」，大哥真机复现反馈「为什么没有good」。
+///
+/// 这里收全（64 覆盖实测最大 26 且留足余量），**限量仍由下游负责**：
+/// 语义图只取 3 个（`kOnlineAntonymMax`），弹窗词族组只取 8 个，
+/// 展示层不会因多收而撑爆（v2.30.0 已踩过「全露＝界面撑爆」）。
+const int kFreeDictCollectCap = 64;
+
 /// 在线词典结果
 class OnlineDictResult {
   final OnlineDictStatus status;
@@ -80,6 +93,42 @@ class OnlineExample {
 /// 1. 有道词典（dict.youdao.com）——国内访问快、不限流、例句带中文翻译与词典来源标注
 /// 2. Free Dictionary API（dictionaryapi.dev）——维基词典语料，免 Key，作为补充
 class OnlineDictService {
+  // ── v2.38.0：语义图自动拉反义词用的会话缓存 ──
+  // 有道不提供反义词（实测响应里 antonym 出现 0 次），所以这里只走 Free Dictionary，
+  // 比 fetch() 少一次请求。缓存只存成功结果；失败不缓存，下次可重试。
+  static final Map<String, List<String>> _graphAntonymCache = <String, List<String>>{};
+  static final Map<String, Future<List<String>>> _graphAntonymPending =
+      <String, Future<List<String>>>{};
+
+  /// 供语义图自动拉反义词：只拉 Free Dictionary，带会话缓存 + 并发去重。
+  /// 断网/限流/未收录一律返回空列表——调用方据此静默降级，不影响离线图。
+  static Future<List<String>> antonymsForGraph(String word) async {
+    final w = word.trim().toLowerCase();
+    if (w.isEmpty) return const <String>[];
+    final cached = _graphAntonymCache[w];
+    if (cached != null) return cached;
+    final inflight = _graphAntonymPending[w];
+    if (inflight != null) return inflight;
+    final task = _fetchAntonymsOnly(w);
+    _graphAntonymPending[w] = task;
+    try {
+      final result = await task;
+      _graphAntonymCache[w] = result;
+      return result;
+    } finally {
+      _graphAntonymPending.remove(w);
+    }
+  }
+
+  static Future<List<String>> _fetchAntonymsOnly(String w) async {
+    try {
+      final r = await _fetchFreeDict(w);
+      return List<String>.unmodifiable(r.antonyms);
+    } catch (_) {
+      return const <String>[];
+    }
+  }
+
   /// 查询在线例句：先有道后 free-dictionary，任一有数据即返回
   static Future<OnlineDictResult> fetch(String word) async {
     final w = word.trim().toLowerCase();
@@ -375,15 +424,32 @@ class OnlineDictService {
         if (synsRaw is List) {
           for (final s in synsRaw) {
             final t = _wordOf(s);
-            if (t.isNotEmpty && !syns.contains(t) && syns.length < 10) syns.add(t);
+            // v2.41.0：同原先反义词同一个 10 条硬上限（同样是字母序截断，
+            // 高频同义词在下游排序前就被丢掉）⇒ 一并放到 kFreeDictCollectCap。
+            if (t.isNotEmpty && !syns.contains(t) && syns.length < kFreeDictCollectCap) {
+              syns.add(t);
+            }
           }
         }
-        // v2.33.0：反义词（与 synonyms 在同一次响应里，不额外发请求）
+        // v2.41.0：解析层收集上限 10 → 64。
+        //
+        // ⚠ 实测根因（2026-12-23）：Free Dictionary 对 bad 返回 26 个反义词，
+        // **按字母序**排列，good 排第 11。原先解析层只收 10 个 ⇒ good
+        // **在下游词频排序之前就已被丢弃**（压根没生成这条关系），
+        // 下游再怎么按词频排序也救不回来。
+        // v2.40.0 只改了下游排序口径（cleanOnlineAntonyms），没动这里的解析上限，
+        // 于是「good 仍然进不了图」——大哥真机复现反馈「为什么没有good」。
+        //
+        // 解析层收全（上限放到 64，覆盖实测最大 26 且留足余量），
+        // **限量仍然由下游负责**（语义图只取 3 个，见 kOnlineAntonymMax），
+        // 展示层不会因多收而撑爆（v2.30.0 已踩过「全露＝界面撑爆」）。
         final antsRaw = mm['antonyms'];
         if (antsRaw is List) {
           for (final a in antsRaw) {
             final t = _wordOf(a);
-            if (t.isNotEmpty && !ants.contains(t) && ants.length < 10) ants.add(t);
+            if (t.isNotEmpty && !ants.contains(t) && ants.length < kFreeDictCollectCap) {
+              ants.add(t);
+            }
           }
         }
         final defs = mm['definitions'];
